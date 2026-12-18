@@ -252,7 +252,7 @@ export default function App() {
         </main>
 
         <footer className="pt-4 text-sm text-muted">
-          Текст уходит на обработку языковой модели DeepSeek и нигде не сохраняется.
+          Текст читает модель DeepSeek. Мы его не храним.
         </footer>
       </div>
     </div>
