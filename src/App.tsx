@@ -193,8 +193,8 @@ export default function App() {
   return (
     <main className="mx-auto grid min-h-dvh max-w-[76rem] gap-x-10 gap-y-8 px-5 py-6 sm:px-8 sm:py-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:py-10">
       {/* Лист растёт вниз вместе со страницей, а текст встречи и сроки остаются перед глазами. */}
-      <div className="max-lg:contents lg:sticky lg:top-10 lg:flex lg:h-[calc(100dvh-5rem)] lg:max-h-[62rem] lg:flex-col lg:gap-6">
-        <section aria-label="Исходный текст" className="flex min-h-0 flex-1 flex-col">
+      <div className="max-lg:contents lg:sticky lg:top-10 lg:flex lg:h-[calc(100dvh-5rem)] lg:max-h-[62rem] lg:flex-col lg:gap-6 lg:overflow-y-auto">
+        <section aria-label="Исходный текст" className="flex flex-1 flex-col">
           <header>
             <div className="flex items-center justify-between gap-4">
               <h1 className="flex min-w-0 items-center gap-3 font-serif text-[clamp(1.75rem,9vw,2.25rem)] leading-none font-bold tracking-[-0.01em]">

@@ -80,7 +80,7 @@ export function CalendarCard({ tasks, today, className = '' }: Props) {
                   {shortDay.format(dayAsDate(task.due)).replace(/\./g, '')}
                   {task.due === today && ', сегодня'}
                 </time>
-                <span className="line-clamp-2 text-[0.9375rem] leading-5">
+                <span className="block truncate text-[0.9375rem] leading-5 max-lg:line-clamp-2 max-lg:whitespace-normal [@media(min-height:820px)]:line-clamp-2 [@media(min-height:820px)]:whitespace-normal">
                   {task.owner && <b className="font-semibold">{task.owner}: </b>}
                   {task.title}
                 </span>

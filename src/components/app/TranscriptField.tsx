@@ -38,7 +38,7 @@ export function TranscriptField({ id, value, onChange, onKeyDown, textareaRef, i
   return (
     <div
       ref={scrollRef}
-      className={`mt-2 min-h-[38dvh] flex-1 overflow-y-auto rounded-xl border bg-field focus-within:border-accent focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-accent lg:min-h-28 ${invalid ? 'border-danger' : 'border-line'}`}
+      className={`mt-2 min-h-[38dvh] flex-1 overflow-y-auto lg:flex-[1_1_7rem] rounded-xl border bg-field focus-within:border-accent focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-accent lg:min-h-28 ${invalid ? 'border-danger' : 'border-line'}`}
     >
       <div className="relative grid min-h-full">
         <div aria-hidden className={`${text} pointer-events-none text-transparent`}>
