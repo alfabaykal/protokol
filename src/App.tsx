@@ -233,10 +233,10 @@ export default function App() {
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
           <GlassButton size="lg" material="tinted" className="bg-accent text-white" onClick={() => start()} aria-busy={loading}>
             {loading ? (
-              <>
+              <span className="inline-flex items-center gap-2.5">
                 Составляю
                 <span aria-hidden className="spinner" />
-              </>
+              </span>
             ) : (
               'Составить протокол'
             )}

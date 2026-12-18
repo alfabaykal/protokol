@@ -96,6 +96,10 @@
 
 /* Кружок ожидания внутри главной кнопки. */
 .spinner {
+  /* Блок фиксированного размера: в строке текста он не съезжает с её середины. */
+  display: block;
+  flex: none;
+  box-sizing: border-box;
   width: 1rem;
   height: 1rem;
   border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
