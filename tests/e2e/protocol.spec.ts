@@ -427,12 +427,12 @@ test.describe('календарь сроков', () => {
 test.describe('тема', () => {
   const scheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
   const pageColor = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  const mode = (page: Page, name: string) => page.getByRole('group', { name: 'Тема' }).getByRole('radio', { name })
+  const button = (page: Page) => page.getByRole('button', { name: /^Тема:/ })
 
-  test('по умолчанию выбрано «как на устройстве», и страница следует за ним', async ({ page }) => {
+  test('по умолчанию тема как на устройстве, и страница следует за ним', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await openApp(page)
-    await expect(mode(page, 'Как на устройстве')).toBeChecked()
+    await expect(button(page)).toHaveAccessibleName('Тема: как на устройстве. Переключить')
     const dark = await pageColor(page)
 
     await page.emulateMedia({ colorScheme: 'light' })
@@ -440,44 +440,39 @@ test.describe('тема', () => {
     expect(await scheme(page)).toBe('light dark')
   })
 
-  test('выбранная тема включается и переживает перезагрузку', async ({ page }) => {
+  test('первое нажатие включает другую тему, и выбор переживает перезагрузку', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await openApp(page)
     const light = await pageColor(page)
 
-    await mode(page, 'Тёмная').check()
-    await expect(mode(page, 'Тёмная')).toBeChecked()
+    await button(page).click()
+    await expect(button(page)).toHaveAccessibleName('Тема: тёмная. Переключить')
     await expect.poll(() => scheme(page)).toBe('dark')
     await expect.poll(() => pageColor(page)).not.toBe(light)
 
     await page.reload()
-    await expect(mode(page, 'Тёмная')).toBeChecked()
+    await expect(button(page)).toHaveAccessibleName('Тема: тёмная. Переключить')
     expect(await scheme(page)).toBe('dark')
   })
 
-  test('светлая тема держится и на тёмном устройстве; «как на устройстве» возвращает выбор системе', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await openApp(page)
-    const dark = await pageColor(page)
-
-    await mode(page, 'Светлая').check()
-    await expect.poll(() => scheme(page)).toBe('light')
-    await expect.poll(() => pageColor(page)).not.toBe(dark)
-
-    await mode(page, 'Как на устройстве').check()
-    await expect.poll(() => scheme(page)).toBe('light dark')
-    await expect.poll(() => pageColor(page)).toBe(dark)
-    await page.reload()
-    await expect(mode(page, 'Как на устройстве')).toBeChecked()
-  })
-
-  test('тема переключается с клавиатуры', async ({ page }) => {
+  test('кнопка идёт по кругу и на третьем нажатии возвращает выбор устройству', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await openApp(page)
-    await mode(page, 'Как на устройстве').focus()
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    await expect(mode(page, 'Тёмная')).toBeChecked()
-    await expect.poll(() => scheme(page)).toBe('dark')
+    const light = await pageColor(page)
+
+    await button(page).click()
+    await button(page).click()
+    await expect(button(page)).toHaveAccessibleName('Тема: светлая. Переключить')
+    await expect.poll(() => scheme(page)).toBe('light')
+    // Светлая выбрана явно: она держится, даже если устройство перешло на тёмную.
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect.poll(() => pageColor(page)).toBe(light)
+
+    await page.emulateMedia({ colorScheme: 'light' })
+    await button(page).click()
+    await expect(button(page)).toHaveAccessibleName('Тема: как на устройстве. Переключить')
+    await expect.poll(() => scheme(page)).toBe('light dark')
+    await page.reload()
+    await expect(button(page)).toHaveAccessibleName('Тема: как на устройстве. Переключить')
   })
 })

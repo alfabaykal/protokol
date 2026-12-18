@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { loadThemeMode, saveThemeMode, type ThemeMode } from '@/lib/theme'
+import { loadThemeMode, nextThemeMode, saveThemeMode, type ThemeMode } from '@/lib/theme'
 
 const DARK = '(prefers-color-scheme: dark)'
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
@@ -27,7 +27,7 @@ function applyMode(mode: ThemeMode) {
 }
 
 const icon = (children: ReactNode) => (
-  <svg aria-hidden viewBox="0 0 24 24" className="size-[1.125rem]" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+  <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     {children}
   </svg>
 )
@@ -35,7 +35,7 @@ const icon = (children: ReactNode) => (
 const MODES: { mode: ThemeMode; label: string; icon: ReactNode }[] = [
   {
     mode: 'auto',
-    label: 'Как на устройстве',
+    label: 'как на устройстве',
     // Круг, наполовину светлый и наполовину тёмный.
     icon: icon(
       <>
@@ -46,7 +46,7 @@ const MODES: { mode: ThemeMode; label: string; icon: ReactNode }[] = [
   },
   {
     mode: 'light',
-    label: 'Светлая',
+    label: 'светлая',
     icon: icon(
       <>
         <circle cx="12" cy="12" r="4" />
@@ -54,10 +54,10 @@ const MODES: { mode: ThemeMode; label: string; icon: ReactNode }[] = [
       </>,
     ),
   },
-  { mode: 'dark', label: 'Тёмная', icon: icon(<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />) },
+  { mode: 'dark', label: 'тёмная', icon: icon(<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />) },
 ]
 
-/** Выбор темы: как на устройстве, светлая или тёмная. */
+/** Тема одной кнопкой: нажатие переключает режим по кругу, значок показывает текущий. */
 export function ThemeSwitch() {
   const [mode, setMode] = useState(loadThemeMode)
   // В режиме «как на устройстве» система может сменить тему сама, например вечером.
@@ -74,26 +74,18 @@ export function ThemeSwitch() {
     else applyMode(next)
   }
 
+  const current = MODES.find((item) => item.mode === mode)!
+  const next = nextThemeMode(mode, deviceDark ? 'dark' : 'light')
+
   return (
-    <fieldset className="-mr-1 inline-flex shrink-0 rounded-full border border-line bg-field p-0.5">
-      <legend className="sr-only">Тема</legend>
-      {MODES.map((item) => (
-        <label
-          key={item.mode}
-          title={item.label}
-          className="relative inline-flex size-8 items-center justify-center rounded-full text-muted hover:text-ink has-checked:bg-surface has-checked:text-ink has-checked:shadow-[0_0_0_1px_var(--color-edge),0_1px_2px_var(--color-shadow)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
-        >
-          <input
-            type="radio"
-            name="theme"
-            aria-label={item.label}
-            checked={mode === item.mode}
-            onChange={() => choose(item.mode)}
-            className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
-          />
-          {item.icon}
-        </label>
-      ))}
-    </fieldset>
+    <button
+      type="button"
+      onClick={() => choose(next)}
+      aria-label={`Тема: ${current.label}. Переключить`}
+      title={`Тема: ${current.label}`}
+      className="-mr-2 inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-field hover:text-ink"
+    >
+      {current.icon}
+    </button>
   )
 }

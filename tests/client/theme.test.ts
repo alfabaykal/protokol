@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadThemeMode, saveThemeMode, THEME_KEY } from '../../src/lib/theme'
+import { loadThemeMode, nextThemeMode, saveThemeMode, THEME_KEY } from '../../src/lib/theme'
 
 function memory(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -45,5 +45,14 @@ describe('theme choice', () => {
     expect(loadThemeMode(broken)).toBe('auto')
     expect(() => saveThemeMode('dark', broken)).not.toThrow()
     expect(loadThemeMode(undefined)).toBe('auto')
+  })
+
+  it('goes round: device, the opposite theme, the same theme, device again', () => {
+    expect(nextThemeMode('auto', 'light')).toBe('dark')
+    expect(nextThemeMode('dark', 'light')).toBe('light')
+    expect(nextThemeMode('light', 'light')).toBe('auto')
+    expect(nextThemeMode('auto', 'dark')).toBe('light')
+    expect(nextThemeMode('light', 'dark')).toBe('dark')
+    expect(nextThemeMode('dark', 'dark')).toBe('auto')
   })
 })

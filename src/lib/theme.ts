@@ -34,3 +34,13 @@ export function saveThemeMode(mode: ThemeMode, storage: Store | undefined = safe
     // Хранилище недоступно: выбор проживёт до перезагрузки страницы.
   }
 }
+
+/**
+ * Следующий режим по нажатию на кнопку. Первый шаг из «как на устройстве» ведёт в тему,
+ * противоположную теме устройства, чтобы нажатие всегда было видно; третий возвращает к устройству.
+ */
+export function nextThemeMode(mode: ThemeMode, device: Theme): ThemeMode {
+  const opposite: Theme = device === 'dark' ? 'light' : 'dark'
+  const cycle: ThemeMode[] = ['auto', opposite, device]
+  return cycle[(cycle.indexOf(mode) + 1) % cycle.length]
+}
