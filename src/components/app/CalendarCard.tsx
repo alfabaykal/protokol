@@ -80,7 +80,7 @@ export function CalendarCard({ tasks, today, className = '' }: Props) {
                   {shortDay.format(dayAsDate(task.due)).replace(/\./g, '')}
                   {task.due === today && ', сегодня'}
                 </time>
-                <span className="block truncate text-[0.9375rem] leading-5">
+                <span className="line-clamp-2 text-[0.9375rem] leading-5">
                   {task.owner && <b className="font-semibold">{task.owner}: </b>}
                   {task.title}
                 </span>
@@ -96,10 +96,11 @@ export function CalendarCard({ tasks, today, className = '' }: Props) {
         aria-labelledby={`${id}-dialog`}
         // Нажатие мимо окна приходится на сам dialog (его подложку): закрываем.
         onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
-        className="calendar-dialog sheet m-auto max-h-[calc(100dvh-2rem)] w-[min(56rem,calc(100vw-2rem))] max-w-none overflow-y-auto text-ink"
+        className="calendar-dialog sheet m-auto max-h-[calc(100dvh-2rem)] w-[min(66rem,calc(100vw-2rem))] max-w-none overflow-y-auto text-ink"
       >
-        <div className="px-6 py-7 sm:px-10 sm:py-9">
-          <div className="flex items-baseline justify-between gap-4">
+        <div className="px-6 pb-7 sm:px-10 sm:pb-9">
+          {/* Заголовок и «Закрыть» остаются на месте, когда список сроков прокручивают. */}
+          <div className="sticky top-0 z-10 -mx-6 flex items-baseline justify-between gap-4 bg-surface px-6 pt-6 pb-4 sm:-mx-10 sm:px-10 sm:pt-8">
             <h2 id={`${id}-dialog`} className="font-serif text-[1.375rem] leading-7 font-bold">
               Календарь сроков
             </h2>
@@ -107,7 +108,7 @@ export function CalendarCard({ tasks, today, className = '' }: Props) {
               Закрыть
             </button>
           </div>
-          <div className="mt-5">
+          <div>
             <DeadlineCalendar tasks={tasks} today={today} />
           </div>
         </div>

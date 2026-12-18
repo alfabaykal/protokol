@@ -63,128 +63,134 @@ export function DeadlineCalendar({ tasks, today }: Props) {
 
   return (
     <div>
-      {owners.length > 1 && (
-        <div role="group" aria-label="Чьи сроки показать" className="flex flex-wrap gap-1.5">
-          <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)} className={`${chip} ${chipState(filter === null)}`}>
-            Все
-          </button>
-          {owners.map((owner) => {
-            const pressed = filter !== null && filter.owner === owner
-            return (
-              <button key={owner ?? ''} type="button" aria-pressed={pressed} onClick={() => setFilter({ owner })} className={`${chip} ${chipState(pressed)}`}>
-                {owner ?? NO_OWNER_TITLE}
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      <div
-        role="img"
-        aria-label={`Календарь сроков с ${dayAndMonth.format(dayAsDate(firstDay))} по ${dayAndMonth.format(dayAsDate(lastDay))}`}
-        className={`border-b border-line ${owners.length > 1 ? 'mt-5' : ''}`}
-      >
-        <div className="grid grid-cols-7 pb-1.5 text-xs text-muted">
-          {WEEKDAYS.map((name) => (
-            <span key={name}>
-              {name}
-            </span>
-          ))}
-        </div>
-        {weeks.map((week, weekIndex) => (
-          <div key={week.days[0]}>
-            {week.gapBefore && <div className="border-t border-line py-1 text-center text-xs leading-4 text-muted">…</div>}
-            <div className="grid grid-cols-7 border-t border-line">
-              {week.days.map((day, dayIndex) => {
-                const own = byDay.get(day) ?? []
-                const number = Number(day.slice(8))
-                const labelled = number === 1 || (dayIndex === 0 && (weekIndex === 0 || week.gapBefore))
-                return (
-                  <div
-                    key={day}
-                    data-day={day}
-                    onMouseEnter={() => own.length > 0 && setActiveDay(day)}
-                    onMouseLeave={() => setActiveDay(null)}
-                    className={`min-h-12 min-w-0 py-1.5 pr-1.5 sm:min-h-[5.5rem] ${activeDay === day ? 'bg-field' : ''}`}
-                  >
-                    <span
-                      className={`inline-flex h-5 items-center rounded-full text-xs leading-none tabular-nums ${
-                        day === today ? '-ml-1.5 bg-accent px-1.5 font-semibold text-white' : day < today || dayIndex > 4 ? 'text-muted' : ''
-                      }`}
-                    >
-                      {number}
-                      {labelled && <span className="ml-1 max-sm:hidden">{monthOf(day)}</span>}
-                    </span>
-                    {own.length > 0 && (
-                      <>
-                        <span className="mt-1 flex gap-1 sm:hidden">
-                          {own.map((_, index) => (
-                            <span key={index} className="size-1.5 rounded-full bg-accent" />
-                          ))}
-                        </span>
-                        <span className="mt-1 hidden flex-col gap-0.5 sm:flex">
-                          {own.slice(0, NAMES_IN_CELL).map((task, index) => (
-                            <span key={index} className="truncate rounded-[3px] bg-mark px-1.5 text-[0.6875rem] leading-[1.125rem]">
-                              {task.owner && <b className="font-semibold">{task.owner} </b>}
-                              <span className={task.owner ? 'max-md:hidden' : ''}>{task.title}</span>
-                            </span>
-                          ))}
-                          {own.length > NAMES_IN_CELL && <span className="text-[0.6875rem] leading-4 text-muted">ещё {own.length - NAMES_IN_CELL}</span>}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {owners.length > 1 ? (
+          <div role="group" aria-label="Чьи сроки показать" className="flex flex-wrap gap-1.5">
+            <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)} className={`${chip} ${chipState(filter === null)}`}>
+              Все
+            </button>
+            {owners.map((owner) => {
+              const pressed = filter !== null && filter.owner === owner
+              return (
+                <button key={owner ?? ''} type="button" aria-pressed={pressed} onClick={() => setFilter({ owner })} className={`${chip} ${chipState(pressed)}`}>
+                  {owner ?? NO_OWNER_TITLE}
+                </button>
+              )
+            })}
           </div>
-        ))}
-      </div>
-
-      <ol className="mt-3">
-        {days.map(({ day, tasks: own }) => (
-          <li
-            key={day}
-            onMouseEnter={() => setActiveDay(day)}
-            onMouseLeave={() => setActiveDay(null)}
-            className={`-mx-3 rounded-lg px-3 py-2 ${activeDay === day ? 'bg-field' : ''}`}
-          >
-            <p className="text-sm leading-5 font-semibold">
-              <time dateTime={day}>{capitalize(longDay.format(dayAsDate(day)))}</time>
-              {day === today && <span className="font-normal text-muted">, сегодня</span>}
-            </p>
-            <ul className="mt-1 space-y-1.5">
-              {own.map((task, index) => (
-                <li key={index} className="leading-6">
-                  {task.title}
-                  <span className="block text-sm leading-5 text-muted">{detail(task)}</span>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ol>
-
-      {undated.length > 0 && (
-        <div className="mt-3">
-          <p className="text-sm leading-5 font-semibold text-muted">Без точной даты</p>
-          <ul className="mt-1 space-y-1.5">
-            {undated.map((task, index) => (
-              <li key={index} className="leading-6">
-                {task.title}
-                <span className="block text-sm leading-5 text-muted">{detail(task)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <p className="mt-5 text-sm leading-5 text-muted">
-        <a href={fileUrl} download="protokol-sroki.ics" className="rounded-md font-medium text-accent underline-offset-4 hover:underline">
+        ) : (
+          <span />
+        )}
+        <a href={fileUrl} download="protokol-sroki.ics" className="rounded-md px-1 text-sm font-medium text-accent underline-offset-4 hover:underline">
           Скачать для календаря
         </a>
-        <span className="mt-1 block">Файл .ics открывается в Google Календаре, Apple Календаре, Outlook и Яндекс Календаре.</span>
-      </p>
+      </div>
+
+      {/* На широком экране сетка и список стоят рядом: всё видно без прокрутки. */}
+      <div className="mt-5 grid gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div>
+          <div
+            role="img"
+            aria-label={`Календарь сроков с ${dayAndMonth.format(dayAsDate(firstDay))} по ${dayAndMonth.format(dayAsDate(lastDay))}`}
+            className="border-b border-line"
+          >
+            <div className="grid grid-cols-7 pb-1.5 text-xs text-muted">
+              {WEEKDAYS.map((name) => (
+                <span key={name}>
+                  {name}
+                </span>
+              ))}
+            </div>
+            {weeks.map((week, weekIndex) => (
+              <div key={week.days[0]}>
+                {week.gapBefore && <div className="border-t border-line py-1 text-center text-xs leading-4 text-muted">…</div>}
+                <div className="grid grid-cols-7 border-t border-line">
+                  {week.days.map((day, dayIndex) => {
+                    const own = byDay.get(day) ?? []
+                    const number = Number(day.slice(8))
+                    const labelled = number === 1 || (dayIndex === 0 && (weekIndex === 0 || week.gapBefore))
+                    return (
+                      <div
+                        key={day}
+                        data-day={day}
+                        onMouseEnter={() => own.length > 0 && setActiveDay(day)}
+                        onMouseLeave={() => setActiveDay(null)}
+                        className={`min-h-12 min-w-0 py-1.5 pr-1.5 sm:min-h-[5rem] ${activeDay === day ? 'bg-field' : ''}`}
+                      >
+                        <span
+                          className={`inline-flex h-5 items-center rounded-full text-xs leading-none tabular-nums ${
+                            day === today ? '-ml-1.5 bg-accent px-1.5 font-semibold text-white' : day < today || dayIndex > 4 ? 'text-muted' : ''
+                          }`}
+                        >
+                          {number}
+                          {labelled && <span className="ml-1">{monthOf(day)}</span>}
+                        </span>
+                        {own.length > 0 && (
+                          <>
+                            <span className="mt-1 flex gap-1 sm:hidden">
+                              {own.map((_, index) => (
+                                <span key={index} className="size-1.5 rounded-full bg-accent" />
+                              ))}
+                            </span>
+                            <span className="mt-1 hidden flex-col gap-0.5 sm:flex">
+                              {own.slice(0, NAMES_IN_CELL).map((task, index) => (
+                                <span key={index} className="truncate rounded-[3px] bg-mark px-1.5 text-[0.6875rem] leading-[1.125rem]">
+                                  {/* Подробности стоят в списке рядом; в клетке хватает имени. */}
+                              {task.owner ? <b className="font-semibold">{task.owner}</b> : task.title}
+                                </span>
+                              ))}
+                              {own.length > NAMES_IN_CELL && <span className="text-[0.6875rem] leading-4 text-muted">ещё {own.length - NAMES_IN_CELL}</span>}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-sm leading-5 text-muted">Файл .ics открывается в Google Календаре, Apple Календаре, Outlook и Яндекс Календаре.</p>
+        </div>
+        <div>
+          <ol className="lg:-mt-2">
+            {days.map(({ day, tasks: own }) => (
+              <li
+                key={day}
+                onMouseEnter={() => setActiveDay(day)}
+                onMouseLeave={() => setActiveDay(null)}
+                className={`-mx-3 rounded-lg px-3 py-2 ${activeDay === day ? 'bg-field' : ''}`}
+              >
+                <p className="text-sm leading-5 font-semibold">
+                  <time dateTime={day}>{capitalize(longDay.format(dayAsDate(day)))}</time>
+                  {day === today && <span className="font-normal text-muted">, сегодня</span>}
+                </p>
+                <ul className="mt-1 space-y-1.5">
+                  {own.map((task, index) => (
+                    <li key={index} className="leading-6">
+                      {task.title}
+                      <span className="block text-sm leading-5 text-muted">{detail(task)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+          {undated.length > 0 && (
+            <div className="mt-3">
+              <p className="text-sm leading-5 font-semibold text-muted">Без точной даты</p>
+              <ul className="mt-1 space-y-1.5">
+                {undated.map((task, index) => (
+                  <li key={index} className="leading-6">
+                    {task.title}
+                    <span className="block text-sm leading-5 text-muted">{detail(task)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { useMedia } from '@/lib/use-media'
 import { CalendarCard } from '@/components/app/CalendarCard'
 import { isDated } from '@/lib/calendar'
 import { ThemeSwitch } from '@/components/app/ThemeSwitch'
@@ -174,6 +175,10 @@ export default function App() {
 
   const hasCalendar = view.kind === 'protocol' && view.protocol.tasks.some(isDated)
 
+  const desktop = useMedia('(min-width: 64rem)')
+  // Сроки лежат рядом с текстом встречи: резюме, задачи и календарь видны на одном экране.
+  const calendarCard = view.kind === 'protocol' && hasCalendar && <CalendarCard tasks={view.protocol.tasks} today={view.today} />
+
   const sheetActions =
     view.kind === 'protocol' ? (
       <GlassButton material="tinted" className={SHEET_BUTTON} onClick={copy}>
@@ -186,84 +191,86 @@ export default function App() {
     ) : undefined
 
   return (
-    <main className="mx-auto grid min-h-dvh max-w-[76rem] gap-x-10 gap-y-8 px-5 py-6 sm:px-8 sm:py-8 lg:h-dvh lg:max-h-[58rem] lg:min-h-0 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-y-6 lg:py-10">
-      <section aria-label="Исходный текст" className={`flex min-h-0 flex-col lg:col-start-1 lg:row-start-1 ${hasCalendar ? '' : 'lg:row-span-2'}`}>
-        <header>
-          <div className="flex items-center justify-between gap-4">
-            <h1 className="min-w-0 font-serif text-[clamp(1.875rem,10vw,2.5rem)] leading-none font-bold tracking-[-0.01em]">Протокол</h1>
-            <ThemeSwitch />
-          </div>
-          <p className="mt-3 max-w-[34ch] text-[1.0625rem] leading-6 text-muted">
-            Вставьте расшифровку встречи и получите резюме со списком задач.
-          </p>
-        </header>
+    <main className="mx-auto grid min-h-dvh max-w-[76rem] gap-x-10 gap-y-8 px-5 py-6 sm:px-8 sm:py-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:py-10">
+      {/* Лист растёт вниз вместе со страницей, а текст встречи и сроки остаются перед глазами. */}
+      <div className="max-lg:contents lg:sticky lg:top-10 lg:flex lg:h-[calc(100dvh-5rem)] lg:max-h-[62rem] lg:flex-col lg:gap-6">
+        <section aria-label="Исходный текст" className="flex min-h-0 flex-1 flex-col">
+          <header>
+            <div className="flex items-center justify-between gap-4">
+              <h1 className="min-w-0 font-serif text-[clamp(1.875rem,10vw,2.5rem)] leading-none font-bold tracking-[-0.01em]">Протокол</h1>
+              <ThemeSwitch />
+            </div>
+            <p className="mt-3 max-w-[34ch] text-[1.0625rem] leading-6 text-muted">
+              Вставьте расшифровку встречи и получите резюме со списком задач.
+            </p>
+          </header>
 
-        <div className="mt-7 flex items-baseline justify-between gap-3">
-          <label htmlFor="transcript" className="font-semibold">
-            Текст встречи
-          </label>
-          <button type="button" className={TEXT_BUTTON} onClick={() => changeText(SAMPLE_TRANSCRIPT)} disabled={loading}>
-            Вставить пример
-          </button>
-        </div>
-        <TranscriptField
-          id="transcript"
-          textareaRef={textareaRef}
-          value={text}
-          onChange={changeText}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault()
-              start()
-            }
-          }}
-          invalid={inputError !== null}
-          describedBy={errorId}
-          placeholder="Расшифровка созвона, заметки или переписка: кто что сказал и о чём договорились."
-          highlight={sourceIntact ? quote : null}
-        />
-        <div className="mt-2 flex min-h-5 items-start justify-between gap-4 text-sm leading-5">
-          <p id={errorId} role="alert" className="text-danger">
-            {inputError}
-          </p>
-          <p className={`shrink-0 tabular-nums ${overLimit ? 'font-semibold text-danger' : 'text-muted'}`}>
-            {numberFormat.format(text.length)} из {numberFormat.format(MAX_TEXT_LENGTH)}
-          </p>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <GlassButton size="lg" material="tinted" className="bg-accent text-white" onClick={() => start()} aria-busy={loading}>
-            {loading ? (
-              <span className="inline-flex items-center gap-2.5">
-                Составляю
-                <span aria-hidden className="spinner" />
-              </span>
-            ) : (
-              'Составить протокол'
-            )}
-          </GlassButton>
-          {loading ? (
-            <button type="button" className={TEXT_BUTTON} onClick={cancel}>
-              Отменить
+          <div className="mt-7 flex items-baseline justify-between gap-3">
+            <label htmlFor="transcript" className="font-semibold">
+              Текст встречи
+            </label>
+            <button type="button" className={TEXT_BUTTON} onClick={() => changeText(SAMPLE_TRANSCRIPT)} disabled={loading}>
+              Вставить пример
             </button>
-          ) : (
-            <span className="hidden text-sm text-muted sm:inline">{isApple ? '⌘ Enter' : 'Ctrl + Enter'}</span>
-          )}
-        </div>
-        <div ref={captchaRef} className="empty:hidden mt-4" />
-      </section>
+          </div>
+          <TranscriptField
+            id="transcript"
+            textareaRef={textareaRef}
+            value={text}
+            onChange={changeText}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault()
+                start()
+              }
+            }}
+            invalid={inputError !== null}
+            describedBy={errorId}
+            placeholder="Расшифровка созвона, заметки или переписка: кто что сказал и о чём договорились."
+            highlight={sourceIntact ? quote : null}
+          />
+          <div className="mt-2 flex min-h-5 items-start justify-between gap-4 text-sm leading-5">
+            <p id={errorId} role="alert" className="text-danger">
+              {inputError}
+            </p>
+            <p className={`shrink-0 tabular-nums ${overLimit ? 'font-semibold text-danger' : 'text-muted'}`}>
+              {numberFormat.format(text.length)} из {numberFormat.format(MAX_TEXT_LENGTH)}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <GlassButton size="lg" material="tinted" className="bg-accent text-white" onClick={() => start()} aria-busy={loading}>
+              {loading ? (
+                <span className="inline-flex items-center gap-2.5">
+                  Составляю
+                  <span aria-hidden className="spinner" />
+                </span>
+              ) : (
+                'Составить протокол'
+              )}
+            </GlassButton>
+            {loading ? (
+              <button type="button" className={TEXT_BUTTON} onClick={cancel}>
+                Отменить
+              </button>
+            ) : (
+              <span className="hidden text-sm text-muted sm:inline">{isApple ? '⌘ Enter' : 'Ctrl + Enter'}</span>
+            )}
+          </div>
+          <div ref={captchaRef} className="empty:hidden mt-4" />
+        </section>
+        {desktop && calendarCard}
+      </div>
 
       <section
         ref={sheetRef}
         aria-label="Протокол"
-        className="sheet min-h-0 scroll-mt-4 overflow-y-auto px-6 py-8 sm:px-10 sm:py-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-14 lg:py-12"
+        className="sheet scroll-mt-4 px-6 py-8 sm:px-10 sm:py-10 lg:min-h-[calc(100dvh-5rem)] lg:px-14 lg:py-12"
       >
         <ProtocolSheet view={view} actions={sheetActions} headingRef={headingRef} showQuotes={sourceIntact} onQuote={setQuote} />
       </section>
 
-      {/* Сроки лежат рядом с текстом встречи: резюме, задачи и календарь видны на одном экране. */}
-      {view.kind === 'protocol' && hasCalendar && (
-        <CalendarCard tasks={view.protocol.tasks} today={view.today} className="lg:col-start-1 lg:row-start-2" />
-      )}
+      {/* В одну колонку сроки идут после протокола. */}
+      {!desktop && calendarCard}
     </main>
   )
 }

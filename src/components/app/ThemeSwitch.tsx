@@ -83,7 +83,7 @@ export function ThemeSwitch() {
       onClick={() => choose(next)}
       aria-label={`Тема: ${current.label}. Переключить`}
       title={`Тема: ${current.label}`}
-      className="-mr-2 inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-field hover:text-ink"
+      className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line text-muted hover:border-muted hover:text-ink"
     >
       {current.icon}
     </button>
