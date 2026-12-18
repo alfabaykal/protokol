@@ -35,7 +35,13 @@ async function ask(state: string, questions: Questions, config: JevConfig, signa
     },
     body: JSON.stringify({ model: MODEL, state, questions }),
   })
-  if (!response.ok) throw new Error(`Jev answered ${response.status}`)
+  if (!response.ok) {
+    // В журнал идёт ответ Jev и форма ключа, но не сам ключ: так видно, почему его не приняли.
+    const reply = (await response.text().catch(() => '')).slice(0, 200)
+    const key = config.apiKey
+    const shape = `${key.length} chars${/\s/.test(key) ? ', has whitespace' : ''}${/^bearer/i.test(key) ? ', starts with Bearer' : ''}`
+    throw new Error(`Jev answered ${response.status}: ${reply} (key: ${shape})`)
+  }
   const body = (await response.json()) as { answers?: Record<string, { noul?: unknown }> }
   const result: Record<string, number> = {}
   for (const id of Object.keys(questions)) {
