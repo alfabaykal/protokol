@@ -1,37 +1,43 @@
 import type { Protocol, Task } from '../../shared/contract'
 
 export const NO_TASKS_MESSAGE = 'Задачи на встрече не обсуждали.'
+export const NO_OWNER_TITLE = 'Без ответственного'
 
-/**
- * После имени ответственного действие пишется со строчной: «Аня — подготовить макет».
- * Аббревиатуры в начале («API обновить») не трогаем.
- */
-export function afterOwner(title: string): string {
-  const [first = '', second = ''] = title
-  const startsWithAcronym = second !== '' && second === second.toUpperCase() && second !== second.toLowerCase()
-  return startsWithAcronym ? title : first.toLowerCase() + title.slice(first.length)
+export interface TaskGroup {
+  /** null — задачи, которые на встрече никто не взял. */
+  owner: string | null
+  tasks: Task[]
 }
 
-/** Задача одной строкой, как в примере из задания: «Аня — подготовить макет (срок: до среды)». */
-export function taskLine(task: Task): string {
-  const action = task.owner ? `${task.owner} — ${afterOwner(task.title)}` : task.title
-  return task.deadline ? `${action} (срок: ${task.deadline})` : action
+/**
+ * Собирает задачи по исполнителям. Люди идут в том порядке, в каком впервые получили задачу,
+ * внутри группы порядок встречи сохраняется. Задачи без ответственного стоят последними.
+ */
+export function groupTasks(tasks: Task[]): TaskGroup[] {
+  const groups = new Map<string, Task[]>()
+  const unassigned: Task[] = []
+  for (const task of tasks) {
+    if (!task.owner) {
+      unassigned.push(task)
+      continue
+    }
+    const own = groups.get(task.owner)
+    if (own) own.push(task)
+    else groups.set(task.owner, [task])
+  }
+  const result: TaskGroup[] = [...groups].map(([owner, own]) => ({ owner, tasks: own }))
+  if (unassigned.length > 0) result.push({ owner: null, tasks: unassigned })
+  return result
+}
+
+/** Задачи одной группы в Markdown: чтобы переслать человеку или забрать себе. */
+export function groupMarkdown(group: TaskGroup): string {
+  const lines = group.tasks.map((task) => `- ${task.deadline ? `${task.title} (срок: ${task.deadline})` : task.title}`)
+  return `**${group.owner ?? NO_OWNER_TITLE}**\n\n${lines.join('\n')}\n`
 }
 
 /** Протокол в Markdown: вставляется в мессенджер, трекер или письмо. */
 export function toMarkdown(protocol: Protocol): string {
-  const tasks = protocol.tasks.length > 0 ? protocol.tasks.map((task) => `- ${taskLine(task)}`).join('\n') : NO_TASKS_MESSAGE
-  return `## Резюме встречи\n\n${protocol.summary}\n\n## Задачи\n\n${tasks}\n`
-}
-
-/** Одна задача без ответственного в Markdown. */
-export function taskMarkdown(task: Task): string {
-  return `- ${task.deadline ? `${task.title} (срок: ${task.deadline})` : task.title}\n`
-}
-
-/** Задачи одного человека в Markdown: чтобы переслать ему или забрать себе. */
-export function ownerMarkdown(owner: string, tasks: Task[]): string {
-  const own = tasks.filter((task) => task.owner === owner)
-  const lines = own.map((task) => `- ${task.deadline ? `${task.title} (срок: ${task.deadline})` : task.title}`)
-  return `**${owner}**\n\n${lines.join('\n')}\n`
+  const tasks = protocol.tasks.length > 0 ? groupTasks(protocol.tasks).map(groupMarkdown).join('\n') : `${NO_TASKS_MESSAGE}\n`
+  return `## Резюме встречи\n\n${protocol.summary}\n\n## Задачи\n\n${tasks}`
 }

@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useState, type ReactNode, type Ref } from 'react'
 import type { Protocol, Span, Task } from '../../../shared/contract'
-import { afterOwner, NO_TASKS_MESSAGE, ownerMarkdown, taskMarkdown } from '@/lib/format'
+import { groupMarkdown, groupTasks, NO_OWNER_TITLE, NO_TASKS_MESSAGE } from '@/lib/format'
 
 export type SheetView =
   | { kind: 'empty' }
@@ -43,8 +43,8 @@ function Skeleton({ widths }: { widths: string[] }) {
   )
 }
 
-/** Что случилось с последним копированием: номер задачи, по которой нажали. */
-type Copied = { index: number; ok: boolean } | null
+/** Что случилось с последним копированием: номер группы, чью кнопку нажали. */
+type Copied = { group: number; ok: boolean } | null
 
 interface TasksProps {
   protocol: Protocol
@@ -53,12 +53,14 @@ interface TasksProps {
   onQuote(quote: Span | null): void
 }
 
+/** Задачи, собранные по исполнителям. У группы своя кнопка копирования, у задачи — её слова из встречи. */
 function Tasks({ protocol, source, onQuote }: TasksProps) {
+  const id = useId()
   const [copied, setCopied] = useState<Copied>(null)
-  /** Строка под указателем или в фокусе. */
-  const [hovered, setHovered] = useState<number | null>(null)
-  /** Строка, выбранная нажатием: на телефоне наведения нет, а фокус кнопке по касанию дают не все браузеры. */
-  const [pinned, setPinned] = useState<number | null>(null)
+  /** Задача под указателем или в фокусе. */
+  const [hovered, setHovered] = useState<Task | null>(null)
+  /** Задача, выбранная нажатием: на телефоне наведения нет, а фокус кнопке по касанию дают не все браузеры. */
+  const [pinned, setPinned] = useState<Task | null>(null)
   const active = hovered ?? pinned
 
   useEffect(() => {
@@ -68,7 +70,7 @@ function Tasks({ protocol, source, onQuote }: TasksProps) {
   }, [copied])
 
   const quoteOf = (task: Task) => (source !== null ? task.quote : undefined)
-  const activeQuote = active === null ? undefined : protocol.tasks[active] && quoteOf(protocol.tasks[active])
+  const activeQuote = active ? quoteOf(active) : undefined
   const start = activeQuote?.start
   const end = activeQuote?.end
 
@@ -80,75 +82,87 @@ function Tasks({ protocol, source, onQuote }: TasksProps) {
     return <p className="text-muted">{NO_TASKS_MESSAGE}</p>
   }
 
-  const copy = async (task: Task, index: number) => {
-    setPinned(index)
-    const markdown = task.owner ? ownerMarkdown(task.owner, protocol.tasks) : taskMarkdown(task)
+  const groups = groupTasks(protocol.tasks)
+
+  const copy = async (group: number) => {
     try {
-      await navigator.clipboard.writeText(markdown)
-      setCopied({ index, ok: true })
+      await navigator.clipboard.writeText(groupMarkdown(groups[group]))
+      setCopied({ group, ok: true })
     } catch {
-      setCopied({ index, ok: false })
+      setCopied({ group, ok: false })
     }
   }
 
-  const copiedTask = copied ? protocol.tasks[copied.index] : undefined
-  const anyQuote = protocol.tasks.some((task) => quoteOf(task))
+  const body = (task: Task, quote: Span | undefined) => (
+    <>
+      {task.title}
+      {task.deadline && <span className="mt-0.5 block text-sm leading-5 text-muted">Срок: {task.deadline}</span>}
+      {/* На узком экране текст встречи выше и не виден: фразу показываем прямо под задачей. */}
+      {active === task && quote && source !== null && (
+        <span className="mt-1.5 block font-serif text-[0.9375rem] leading-6 text-muted italic lg:hidden">«{source.slice(quote.start, quote.end)}»</span>
+      )}
+    </>
+  )
+
+  const row = '-mx-3 block w-[calc(100%+1.5rem)] rounded-lg px-3 py-2 text-left leading-6'
 
   return (
     <>
-      <ul className="divide-y divide-line">
-        {protocol.tasks.map((task, index) => {
-          const quote = quoteOf(task)
-          const isActive = active === index
+      <div className="divide-y divide-line">
+        {groups.map((group, groupIndex) => {
+          const name = group.owner ?? NO_OWNER_TITLE
+          const state = copied?.group === groupIndex ? copied : null
           return (
-            <li key={index}>
-              <button
-                type="button"
-                onClick={() => copy(task, index)}
-                onMouseEnter={() => setHovered(index)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(index)}
-                onBlur={() => setHovered(null)}
-                title={task.owner ? `Скопировать задачи: ${task.owner}` : 'Скопировать задачу'}
-                className={`task-row -mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-start justify-between gap-4 rounded-lg px-3 py-3 text-left leading-6 ${isActive ? (quote ? 'bg-mark' : 'bg-field') : ''}`}
-              >
-                <span>
-                  {task.owner ? (
-                    <>
-                      <span className="font-semibold">{task.owner}</span> — {afterOwner(task.title)}
-                    </>
-                  ) : (
-                    task.title
-                  )}
-                  {task.deadline && <span className="mt-0.5 block text-sm leading-5 text-muted">Срок: {task.deadline}</span>}
-                  {/* На узком экране текст встречи выше и не виден: фразу показываем прямо под задачей. */}
-                  {isActive && quote && source !== null && (
-                    <span className="mt-1.5 block font-serif text-[0.9375rem] leading-6 text-muted italic lg:hidden">
-                      «{source.slice(quote.start, quote.end)}»
-                    </span>
-                  )}
-                </span>
-                {copied?.index === index && (
-                  <span aria-hidden className={`shrink-0 text-sm ${copied.ok ? 'text-accent' : 'text-danger'}`}>
-                    {copied.ok ? 'Скопировано' : 'Не удалось'}
-                  </span>
-                )}
-              </button>
-            </li>
+            <section key={groupIndex} aria-labelledby={`${id}-${groupIndex}`} className="py-5 first:pt-0 last:pb-0">
+              <div className="flex items-baseline justify-between gap-4">
+                <h3 id={`${id}-${groupIndex}`} className={`font-semibold ${group.owner ? '' : 'text-muted'}`}>
+                  {name}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => copy(groupIndex)}
+                  aria-label={`Скопировать задачи: ${name}`}
+                  className={`shrink-0 cursor-pointer rounded-md px-1 text-sm font-medium underline-offset-4 hover:underline ${state && !state.ok ? 'text-danger' : 'text-accent'}`}
+                >
+                  {state ? (state.ok ? 'Скопировано' : 'Не удалось') : 'Скопировать'}
+                </button>
+              </div>
+              <ul className="mt-1">
+                {group.tasks.map((task, taskIndex) => {
+                  const quote = quoteOf(task)
+                  return (
+                    <li key={taskIndex}>
+                      {quote ? (
+                        <button
+                          type="button"
+                          onClick={() => setPinned(task)}
+                          onMouseEnter={() => setHovered(task)}
+                          onMouseLeave={() => setHovered(null)}
+                          onFocus={() => setHovered(task)}
+                          onBlur={() => setHovered(null)}
+                          className={`task-row ${row} cursor-pointer ${active === task ? 'bg-mark' : ''}`}
+                        >
+                          {body(task, quote)}
+                        </button>
+                      ) : (
+                        <div className={row}>{body(task, undefined)}</div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
           )
         })}
-      </ul>
-      <p className="mt-4 text-sm leading-5 text-muted">
-        {anyQuote && (
-          <>
-            <span className="hidden lg:inline">Наведите на задачу, чтобы увидеть её слова в тексте встречи. Нажатие копирует все задачи этого человека.</span>
-            <span className="lg:hidden">Нажмите на задачу: покажутся её слова из встречи, а задачи этого человека скопируются.</span>
-          </>
-        )}
-        {!anyQuote && 'Нажатие на задачу копирует все задачи этого человека.'}
-      </p>
+      </div>
+      {protocol.tasks.some((task) => quoteOf(task)) && (
+        <p className="mt-5 text-sm leading-5 text-muted">
+          <span className="hidden lg:inline">Наведите на задачу, чтобы увидеть её слова в тексте встречи.</span>
+          <span className="lg:hidden">Нажмите на задачу, чтобы увидеть её слова из встречи.</span>
+        </p>
+      )}
       <p role="status" className="sr-only">
-        {copied && (copied.ok ? `Задачи скопированы: ${copiedTask?.owner ?? copiedTask?.title ?? ''}` : 'Не удалось скопировать задачи')}
+        {copied && (copied.ok ? `Задачи скопированы: ${groups[copied.group]?.owner ?? NO_OWNER_TITLE}` : 'Не удалось скопировать задачи')}
       </p>
     </>
   )

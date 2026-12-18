@@ -64,15 +64,36 @@ test.describe('основной сценарий', () => {
     await expect(sheet(page).getByRole('listitem')).toHaveCount(4)
   })
 
+  test('задачи одного человека собраны вместе, даже если их называли в разное время', async ({ page }) => {
+    const scattered = {
+      summary: protocol.summary,
+      tasks: [
+        { title: 'Починить загрузку', owner: 'Борис', deadline: 'к четвергу' },
+        { title: 'Дорисовать пустые экраны', owner: 'Аня' },
+        { title: 'Проверить текст согласия' },
+        { title: 'Выкатить стенд', owner: 'Борис' },
+        { title: 'Показать макет писем', owner: 'Аня' },
+      ],
+    }
+    await openApp(page, (route) => route.fulfill(answer(scattered)))
+    await fillAndSubmit(page)
+    const group = (name: string) => sheet(page).getByRole('region', { name, exact: true })
+
+    await expect(sheet(page).getByRole('heading', { level: 3 })).toHaveText(['Борис', 'Аня', 'Без ответственного'])
+    await expect(group('Борис').getByRole('listitem')).toHaveText(['Починить загрузкуСрок: к четвергу', 'Выкатить стенд'])
+    await expect(group('Аня').getByRole('listitem')).toHaveText(['Дорисовать пустые экраны', 'Показать макет писем'])
+    await expect(group('Без ответственного').getByRole('listitem')).toHaveText(['Проверить текст согласия'])
+  })
+
   test('ответственный и срок показаны только у тех задач, где они есть', async ({ page }) => {
     await openApp(page)
     await fillAndSubmit(page)
-    const tasks = sheet(page).getByRole('listitem')
+    const group = (name: string) => sheet(page).getByRole('region', { name, exact: true })
 
-    await expect(tasks.nth(0)).toHaveText('Аня — подготовить макет')
-    await expect(tasks.nth(1)).toHaveText('Борис — проверить форму')
-    await expect(tasks.nth(2)).toHaveText('Сергей — прислать текстыСрок: до среды')
-    await expect(tasks.nth(3)).toHaveText('Обновить инструкцию')
+    await expect(group('Аня').getByRole('listitem')).toHaveText(['Подготовить макет'])
+    await expect(group('Борис').getByRole('listitem')).toHaveText(['Проверить форму'])
+    await expect(group('Сергей').getByRole('listitem')).toHaveText(['Прислать текстыСрок: до среды'])
+    await expect(group('Без ответственного').getByRole('listitem')).toHaveText(['Обновить инструкцию'])
     await expect(sheet(page).getByText('Срок:')).toHaveCount(1)
   })
 
@@ -218,15 +239,15 @@ test.describe('удобство', () => {
 
     await expect(sheet(page).getByRole('button', { name: 'Скопировано' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      '## Резюме встречи\n\nКоманда договорилась выпустить первую версию в пятницу.\n\n## Задачи\n\n- Аня — подготовить макет\n- Борис — проверить форму\n- Сергей — прислать тексты (срок: до среды)\n- Обновить инструкцию\n',
+      '## Резюме встречи\n\nКоманда договорилась выпустить первую версию в пятницу.\n\n## Задачи\n\n**Аня**\n\n- Подготовить макет\n\n**Борис**\n\n- Проверить форму\n\n**Сергей**\n\n- Прислать тексты (срок: до среды)\n\n**Без ответственного**\n\n- Обновить инструкцию\n',
     )
   })
 
-  test('нажатие на задачу копирует все задачи этого человека', async ({ page, context }) => {
+  test('у каждого исполнителя своя кнопка: копирует только его задачи', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await openApp(page)
     await fillAndSubmit(page)
-    await sheet(page).getByRole('button', { name: /Сергей — прислать тексты/ }).click()
+    await sheet(page).getByRole('button', { name: 'Скопировать задачи: Сергей' }).click()
 
     await expect(sheet(page).getByText('Задачи скопированы: Сергей')).toBeAttached()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('**Сергей**\n\n- Прислать тексты (срок: до среды)\n')
@@ -247,10 +268,10 @@ test.describe('удобство', () => {
       await expect(sheet(page).getByText(protocol.summary)).toBeVisible()
       await expect(mark(page)).toHaveCount(0)
 
-      await sheet(page).getByRole('button', { name: /Аня — подготовить макет/ }).focus()
+      await sheet(page).getByRole('button', { name: /Подготовить макет/ }).focus()
       await expect(mark(page)).toHaveText('Аня подготовит макет')
 
-      await sheet(page).getByRole('button', { name: /Обновить инструкцию/ }).focus()
+      await sheet(page).getByRole('button', { name: 'Скопировать задачи: Аня' }).focus()
       await expect(mark(page)).toHaveCount(0)
     })
 
@@ -260,7 +281,8 @@ test.describe('удобство', () => {
       await expect(sheet(page).getByText(protocol.summary)).toBeVisible()
       await transcript(page).fill('Совсем другой текст встречи.')
 
-      await sheet(page).getByRole('button', { name: /Аня — подготовить макет/ }).focus()
+      await expect(sheet(page).getByRole('button', { name: /Подготовить макет/ })).toHaveCount(0)
+      await sheet(page).getByText('Подготовить макет').hover()
       await expect(mark(page)).toHaveCount(0)
     })
   })

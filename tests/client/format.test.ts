@@ -1,67 +1,50 @@
 import { describe, expect, it } from 'vitest'
-import { afterOwner, ownerMarkdown, taskLine, toMarkdown } from '../../src/lib/format'
+import { groupMarkdown, groupTasks, toMarkdown } from '../../src/lib/format'
 
-describe('afterOwner', () => {
-  it('lowers the first letter of the action', () => {
-    expect(afterOwner('Подготовить макет')).toBe('подготовить макет')
+const tasks = [
+  { title: 'Починить загрузку', owner: 'Борис', deadline: 'к четвергу' },
+  { title: 'Дорисовать пустые экраны', owner: 'Аня' },
+  { title: 'Проверить текст согласия' },
+  { title: 'Выкатить стенд', owner: 'Борис' },
+  { title: 'Купить торт', deadline: 'к пятнице' },
+]
+
+describe('groupTasks', () => {
+  it('gathers each person’s tasks, people in the order they first got one', () => {
+    expect(groupTasks(tasks).map((group) => [group.owner, group.tasks.map((task) => task.title)])).toEqual([
+      ['Борис', ['Починить загрузку', 'Выкатить стенд']],
+      ['Аня', ['Дорисовать пустые экраны']],
+      [null, ['Проверить текст согласия', 'Купить торт']],
+    ])
   })
 
-  it('keeps an acronym at the start as it is', () => {
-    expect(afterOwner('API обновить до второй версии')).toBe('API обновить до второй версии')
+  it('has no unassigned group when every task has an owner', () => {
+    expect(groupTasks([tasks[0], tasks[1]]).map((group) => group.owner)).toEqual(['Борис', 'Аня'])
   })
 
-  it('handles a one-letter and an empty title', () => {
-    expect(afterOwner('Я')).toBe('я')
-    expect(afterOwner('')).toBe('')
+  it('gives nothing for no tasks', () => {
+    expect(groupTasks([])).toEqual([])
   })
 })
 
-describe('taskLine', () => {
-  it('puts the owner first, as in the assignment example', () => {
-    expect(taskLine({ title: 'Подготовить макет', owner: 'Аня' })).toBe('Аня — подготовить макет')
+describe('groupMarkdown', () => {
+  it('lists one person’s tasks under the name, with deadlines where there are any', () => {
+    expect(groupMarkdown(groupTasks(tasks)[0])).toBe('**Борис**\n\n- Починить загрузку (срок: к четвергу)\n- Выкатить стенд\n')
   })
 
-  it('adds the deadline only when there is one', () => {
-    expect(taskLine({ title: 'Прислать тексты', owner: 'Сергей', deadline: 'до среды' })).toBe('Сергей — прислать тексты (срок: до среды)')
-  })
-
-  it('shows a task without an owner as the action alone', () => {
-    expect(taskLine({ title: 'Разобраться с логами' })).toBe('Разобраться с логами')
-    expect(taskLine({ title: 'Купить торт', deadline: 'к четвергу' })).toBe('Купить торт (срок: к четвергу)')
+  it('names the group of tasks nobody took', () => {
+    expect(groupMarkdown(groupTasks(tasks)[2])).toBe('**Без ответственного**\n\n- Проверить текст согласия\n- Купить торт (срок: к пятнице)\n')
   })
 })
 
 describe('toMarkdown', () => {
-  it('writes both sections with the tasks as a list', () => {
-    const markdown = toMarkdown({
-      summary: 'Команда договорилась выпустить первую версию в пятницу.',
-      tasks: [{ title: 'Подготовить макет', owner: 'Аня' }, { title: 'Проверить форму', owner: 'Борис' }],
-    })
-    expect(markdown).toBe(
-      '## Резюме встречи\n\nКоманда договорилась выпустить первую версию в пятницу.\n\n## Задачи\n\n- Аня — подготовить макет\n- Борис — проверить форму\n',
+  it('writes the summary and the tasks grouped by person', () => {
+    expect(toMarkdown({ summary: 'Договорились о запуске.', tasks: [tasks[0], tasks[1], tasks[3]] })).toBe(
+      '## Резюме встречи\n\nДоговорились о запуске.\n\n## Задачи\n\n**Борис**\n\n- Починить загрузку (срок: к четвергу)\n- Выкатить стенд\n\n**Аня**\n\n- Дорисовать пустые экраны\n',
     )
   })
 
   it('says plainly that no tasks were discussed', () => {
-    expect(toMarkdown({ summary: 'Обсудили итоги квартала.', tasks: [] })).toBe(
-      '## Резюме встречи\n\nОбсудили итоги квартала.\n\n## Задачи\n\nЗадачи на встрече не обсуждали.\n',
-    )
-  })
-})
-
-describe('ownerMarkdown', () => {
-  const tasks = [
-    { title: 'Подготовить макет', owner: 'Аня', deadline: 'до среды' },
-    { title: 'Проверить форму', owner: 'Борис' },
-    { title: 'Обновить инструкцию' },
-    { title: 'Показать макет команде', owner: 'Аня' },
-  ]
-
-  it('collects every task of one person, in the order of the meeting', () => {
-    expect(ownerMarkdown('Аня', tasks)).toBe('**Аня**\n\n- Подготовить макет (срок: до среды)\n- Показать макет команде\n')
-  })
-
-  it('leaves other people and unassigned tasks out', () => {
-    expect(ownerMarkdown('Борис', tasks)).toBe('**Борис**\n\n- Проверить форму\n')
+    expect(toMarkdown({ summary: 'Обсудили итоги.', tasks: [] })).toBe('## Резюме встречи\n\nОбсудили итоги.\n\n## Задачи\n\nЗадачи на встрече не обсуждали.\n')
   })
 })
