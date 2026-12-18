@@ -37,9 +37,11 @@ export interface DeepSeekConfig {
 }
 
 async function requestProtocol(text: string, config: DeepSeekConfig, signal: AbortSignal): Promise<Protocol | null> {
+  // fetch в Workers нельзя вызывать методом объекта, поэтому берём функцию отдельно.
+  const send = config.fetch
   let response: Response
   try {
-    response = await config.fetch(ENDPOINT, {
+    response = await send(ENDPOINT, {
       method: 'POST',
       signal,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${config.apiKey}` },

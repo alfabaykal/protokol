@@ -23,7 +23,9 @@ type Questions = Record<string, { type: 'noul'; instructions: string; criteria?:
 
 /** Один запрос к Jev: текст встречи и набор вопросов «да/нет». Возвращает вероятность «да» по каждому вопросу. */
 async function ask(state: string, questions: Questions, config: JevConfig, signal: AbortSignal): Promise<Record<string, number>> {
-  const response = await config.fetch(ENDPOINT, {
+  // fetch в Workers нельзя вызывать методом объекта, поэтому берём функцию отдельно.
+  const send = config.fetch
+  const response = await send(ENDPOINT, {
     method: 'POST',
     signal,
     headers: {

@@ -9,11 +9,13 @@ export interface TurnstileConfig {
 
 /** Проверяет токен Turnstile на стороне Cloudflare. Любой сбой проверки считается отказом. */
 export async function verifyTurnstile(token: string, remoteIp: string | null, config: TurnstileConfig, signal: AbortSignal): Promise<boolean> {
+  // fetch в Workers нельзя вызывать методом объекта, поэтому берём функцию отдельно.
+  const send = config.fetch
   if (token.length === 0 || token.length > 2048) return false
   const body: Record<string, string> = { secret: config.secret, response: token }
   if (remoteIp) body.remoteip = remoteIp
   try {
-    const response = await config.fetch(ENDPOINT, {
+    const response = await send(ENDPOINT, {
       method: 'POST',
       signal,
       headers: { 'content-type': 'application/json' },
