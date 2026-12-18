@@ -7,42 +7,36 @@
   --font-sans: 'Golos Text Variable', system-ui, sans-serif;
   --font-serif: 'PT Serif', Georgia, serif;
 
-  --color-page: #e9ebee;
-  --color-surface: #ffffff;
-  --color-field: #f4f5f7;
-  --color-mark: #d5ddff;
-  --color-shadow: rgb(21 26 35 / 0.22);
-  --color-edge: rgb(21 26 35 / 0.06);
-  --color-ink: #151a23;
-  --color-muted: #5a6475;
-  --color-line: #cfd3da;
-  --color-accent: #2447d6;
-  --color-danger: #b3261e;
+  /* Пара «светлая, тёмная»: какую взять, решает color-scheme у html. */
+  --color-page: light-dark(#e9ebee, #0e1014);
+  --color-surface: light-dark(#ffffff, #191c22);
+  --color-field: light-dark(#f4f5f7, #14171c);
+  --color-mark: light-dark(#d5ddff, #283a80);
+  --color-shadow: light-dark(rgb(21 26 35 / 0.22), rgb(0 0 0 / 0.6));
+  --color-edge: light-dark(rgb(21 26 35 / 0.06), rgb(255 255 255 / 0.07));
+  --color-ink: light-dark(#151a23, #eceff5);
+  --color-muted: light-dark(#5a6475, #99a3b5);
+  --color-line: light-dark(#cfd3da, #2a303c);
+  --color-accent: light-dark(#2447d6, #4a6cf2);
+  --color-danger: light-dark(#b3261e, #ff8a80);
 }
 
 @layer base {
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --color-page: #0e1014;
-      --color-surface: #191c22;
-      --color-field: #14171c;
-      --color-mark: #283a80;
-      --color-shadow: rgb(0 0 0 / 0.6);
-      --color-edge: rgb(255 255 255 / 0.07);
-      --color-ink: #eceff5;
-      --color-muted: #99a3b5;
-      --color-line: #2a303c;
-      --color-accent: #4a6cf2;
-      --color-danger: #ff8a80;
-    }
-  }
-
   html {
+    /* Без выбора пользователя тема идёт за системой. */
     color-scheme: light dark;
     background: var(--color-page);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
+  }
+
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  html[data-theme='dark'] {
+    color-scheme: dark;
   }
 
   body {

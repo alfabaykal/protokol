@@ -5,8 +5,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Вставьте расшифровку встречи и получите краткое резюме со списком задач." />
-    <meta name="theme-color" content="#edf0f6" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0d1016" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#e9ebee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e1014" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Выбранная тема ставится до первой отрисовки, чтобы страница не мигала. Ключ тот же, что в src/lib/theme.ts.
+      try {
+        var theme = localStorage.getItem('protokol:theme')
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+      } catch (error) {}
+    </script>
     <title>Протокол: резюме встречи и список задач</title>
   </head>
   <body>

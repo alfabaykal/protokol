@@ -397,3 +397,46 @@ test.describe('календарь сроков', () => {
     await expect(sheet(page).getByRole('heading', { name: 'Календарь' })).toHaveCount(0)
   })
 })
+
+test.describe('тема', () => {
+  const scheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
+  const pageColor = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+
+  test('без выбора страница следует за системой', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await openApp(page)
+    const dark = await pageColor(page)
+    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
+
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(page.getByRole('button', { name: 'Включить тёмную тему' })).toBeVisible()
+    expect(await pageColor(page)).not.toBe(dark)
+  })
+
+  test('переключатель включает тёмную тему, и выбор переживает перезагрузку', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await openApp(page)
+    const light = await pageColor(page)
+
+    await page.getByRole('button', { name: 'Включить тёмную тему' }).click()
+    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
+    expect(await scheme(page)).toBe('dark')
+    expect(await pageColor(page)).not.toBe(light)
+
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
+    expect(await scheme(page)).toBe('dark')
+  })
+
+  test('возврат к теме системы снова оставляет выбор за системой', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await openApp(page)
+    await page.getByRole('button', { name: 'Включить тёмную тему' }).click()
+    await page.getByRole('button', { name: 'Включить светлую тему' }).click()
+    await expect(page.getByRole('button', { name: 'Включить тёмную тему' })).toBeVisible()
+
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
+    expect(await scheme(page)).toBe('light dark')
+  })
+})
