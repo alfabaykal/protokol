@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { generateProtocol, ModelBadOutputError, ModelUnavailableError } from '../../worker/deepseek'
+import { fakeFetch, never } from './fake-fetch'
+
+const completion = (content: string) => Response.json({ choices: [{ message: { content } }] })
+const good = '{"summary":"Итог.","tasks":[{"title":"Подготовить макет","owner":"Аня","deadline":null}]}'
+const config = (fetch: typeof globalThis.fetch) => ({ apiKey: 'test-key', model: 'deepseek-v4-pro', fetch })
+
+describe('generateProtocol', () => {
+  it('sends the transcript as data in the user message and asks for JSON', async () => {
+    const { fetch, calls } = fakeFetch(completion(good))
+    await generateProtocol('Аня подготовит макет.', config(fetch), never)
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].url).toBe('https://api.deepseek.com/chat/completions')
+    expect(calls[0].headers.authorization).toBe('Bearer test-key')
+    expect(calls[0].body.model).toBe('deepseek-v4-pro')
+    expect(calls[0].body.response_format).toEqual({ type: 'json_object' })
+    expect(calls[0].body.messages[0].role).toBe('system')
+    expect(calls[0].body.messages[1]).toEqual({ role: 'user', content: '<transcript>\nАня подготовит макет.\n</transcript>' })
+  })
+
+  it('returns the parsed protocol', async () => {
+    const { fetch } = fakeFetch(completion(good))
+    expect(await generateProtocol('текст', config(fetch), never)).toEqual({
+      summary: 'Итог.',
+      tasks: [{ title: 'Подготовить макет', owner: 'Аня' }],
+    })
+  })
+
+  it('asks once more when the first answer is blank, as the DeepSeek docs advise', async () => {
+    const { fetch, calls } = fakeFetch(completion('   '), completion(good))
+    const protocol = await generateProtocol('текст', config(fetch), never)
+    expect(calls).toHaveLength(2)
+    expect(protocol.summary).toBe('Итог.')
+  })
+
+  it('gives up with ModelBadOutputError after two unusable answers', async () => {
+    const { fetch, calls } = fakeFetch(completion('не JSON'), completion('{"summary":""}'))
+    await expect(generateProtocol('текст', config(fetch), never)).rejects.toBeInstanceOf(ModelBadOutputError)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('reports ModelUnavailableError when DeepSeek answers with an error status', async () => {
+    const { fetch } = fakeFetch(new Response('no balance', { status: 402 }))
+    await expect(generateProtocol('текст', config(fetch), never)).rejects.toBeInstanceOf(ModelUnavailableError)
+  })
+
+  it('reports ModelUnavailableError when the request itself fails', async () => {
+    const { fetch } = fakeFetch(new TypeError('network down'))
+    await expect(generateProtocol('текст', config(fetch), never)).rejects.toBeInstanceOf(ModelUnavailableError)
+  })
+})

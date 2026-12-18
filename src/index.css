@@ -1,0 +1,88 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/golos-text/wght.css';
+@import '@fontsource/pt-serif/400.css';
+@import '@fontsource/pt-serif/700.css';
+
+@theme {
+  --font-sans: 'Golos Text Variable', system-ui, sans-serif;
+  --font-serif: 'PT Serif', Georgia, serif;
+
+  --color-page: #edf0f6;
+  --color-surface: #ffffff;
+  --color-ink: #151a23;
+  --color-muted: #5a6475;
+  --color-line: #d9dee8;
+  --color-accent: #2447d6;
+  --color-danger: #b3261e;
+}
+
+@layer base {
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-page: #0d1016;
+      --color-surface: #161a22;
+      --color-ink: #eceff5;
+      --color-muted: #99a3b5;
+      --color-line: #2a303c;
+      --color-accent: #4a6cf2;
+      --color-danger: #ff8a80;
+    }
+  }
+
+  html {
+    color-scheme: light dark;
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Мягкие цветные пятна под интерфейсом: прозрачному стеклу кнопок нужно что преломлять. */
+.backdrop {
+  background:
+    radial-gradient(60rem 36rem at 12% -8%, #c3d4ff 0%, transparent 60%),
+    radial-gradient(44rem 30rem at 92% 4%, #ffdccb 0%, transparent 62%),
+    radial-gradient(50rem 34rem at 70% 108%, #cdeee3 0%, transparent 60%), var(--color-page);
+}
+
+@media (prefers-color-scheme: dark) {
+  .backdrop {
+    background:
+      radial-gradient(60rem 36rem at 12% -8%, #1d2c5e 0%, transparent 60%),
+      radial-gradient(44rem 30rem at 92% 4%, #4a2a26 0%, transparent 62%),
+      radial-gradient(50rem 34rem at 70% 108%, #173a36 0%, transparent 60%), var(--color-page);
+  }
+}
+
+@keyframes pulse-line {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.skeleton-line {
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--color-line);
+  animation: pulse-line 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line {
+    animation: none;
+  }
+}
