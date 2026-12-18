@@ -3,14 +3,12 @@ import { keepStatedDetails, looksLikeMeeting } from './jev'
 import { handleSummarize, type Services } from './summarize'
 import { verifyTurnstile } from './turnstile'
 
-interface Env {
-  DEEPSEEK_API_KEY: string
-  /** Необязательная: какую модель DeepSeek вызывать. */
+/** Env сгенерирован из cloudflare.config.ts; здесь добавлены необязательные секреты. */
+interface AppEnv extends Env {
+  /** Какую модель DeepSeek вызывать. */
   DEEPSEEK_MODEL?: string
-  /** Необязательная: без ключа Jev приложение работает без фильтра и сверки. */
+  /** Без ключа Jev приложение работает без фильтра и сверки. */
   JEV_API_KEY?: string
-  TURNSTILE_SECRET_KEY: string
-  RATE_LIMITER: RateLimit
 }
 
 /** Модель отвечает за секунды, на длинной встрече дольше; Jev отвечает за доли секунды. */
@@ -23,7 +21,7 @@ function within(ms: number, signal: AbortSignal): AbortSignal {
   return AbortSignal.any([signal, AbortSignal.timeout(ms)])
 }
 
-function createServices(env: Env): Services {
+function createServices(env: AppEnv): Services {
   const jevKey = env.JEV_API_KEY
   return {
     allowRequest: async (clientKey) => (await env.RATE_LIMITER.limit({ key: clientKey })).success,
@@ -50,4 +48,4 @@ export default {
     }
     return new Response(null, { status: 404 })
   },
-} satisfies ExportedHandler<Env>
+} satisfies ExportedHandler<AppEnv>

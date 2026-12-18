@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { checkText, MAX_TEXT_LENGTH } from '../shared/contract'
 import { ProtocolSheet, type SheetView } from '@/components/app/ProtocolSheet'
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
+import { TURNSTILE_SITE_KEY } from '@/config'
 import { requestProtocol } from '@/lib/api'
 import { loadDraft, saveDraft } from '@/lib/draft'
 import { toMarkdown } from '@/lib/format'
@@ -9,12 +10,14 @@ import { FAILURE_MESSAGES } from '@/lib/messages'
 import { SAMPLE_TRANSCRIPT } from '@/lib/sample'
 import { createCaptcha } from '@/lib/turnstile'
 
-const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string
 const numberFormat = new Intl.NumberFormat('ru-RU')
 const isApple = /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** Действие не дошло до результата: кнопка возвращается в исходное состояние. */
 class NotCompleted extends Error {}
+
+/** Вторичные кнопки лежат на ровной панели, поэтому стекло тонированное, а не прозрачное. */
+const QUIET_BUTTON = 'bg-[#e6eaf4] text-ink dark:bg-[#252c39]'
 
 type CopyState = 'idle' | 'copied' | 'failed'
 
@@ -156,18 +159,18 @@ export default function App() {
 
   const sheetActions =
     view.kind === 'protocol' ? (
-      <GlassButton onClick={copy}>
+      <GlassButton material="tinted" className={QUIET_BUTTON} onClick={copy}>
         {copyState === 'copied' ? 'Скопировано' : copyState === 'failed' ? 'Не удалось скопировать' : 'Скопировать в Markdown'}
       </GlassButton>
     ) : view.kind === 'failure' ? (
-      <GlassButton onClick={() => start()}>Повторить</GlassButton>
+      <GlassButton material="tinted" className={QUIET_BUTTON} onClick={() => start()}>Повторить</GlassButton>
     ) : view.kind === 'not_a_meeting' ? (
-      <GlassButton onClick={() => start({ skipMeetingCheck: true })}>Всё равно обработать</GlassButton>
+      <GlassButton material="tinted" className={QUIET_BUTTON} onClick={() => start({ skipMeetingCheck: true })}>Всё равно обработать</GlassButton>
     ) : undefined
 
   return (
     <div className="backdrop min-h-dvh">
-      <div className="mx-auto flex min-h-dvh max-w-[76rem] flex-col px-4 pb-6 sm:px-6 lg:h-dvh lg:max-h-[64rem] lg:px-8">
+      <div className="mx-auto flex min-h-dvh max-w-[76rem] flex-col px-4 pb-6 sm:px-6 lg:h-dvh lg:max-h-[60rem] lg:min-h-0 lg:px-8">
         <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-5 lg:py-7">
           <h1 className="font-serif text-[1.75rem] leading-8 font-bold">Протокол</h1>
           <p className="text-muted">Вставьте расшифровку встречи и получите резюме со списком задач.</p>
@@ -175,12 +178,17 @@ export default function App() {
 
         <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2 lg:gap-6">
           <section
-            aria-label="Текст встречи"
+            aria-label="Исходный текст"
             className="flex min-h-0 flex-col rounded-3xl border border-line bg-surface/80 p-4 sm:p-5"
           >
-            <label htmlFor="transcript" className="font-semibold">
-              Текст встречи
-            </label>
+            <div className="flex min-h-10 items-center justify-between gap-3">
+              <label htmlFor="transcript" className="font-semibold">
+                Текст встречи
+              </label>
+              <GlassButton material="tinted" className={QUIET_BUTTON} onClick={() => changeText(SAMPLE_TRANSCRIPT)} disabled={loading}>
+                Вставить пример
+              </GlassButton>
+            </div>
             <textarea
               id="transcript"
               ref={textareaRef}
@@ -196,7 +204,7 @@ export default function App() {
               aria-describedby={errorId}
               placeholder="Расшифровка созвона, заметки или переписка: кто что сказал и о чём договорились."
               spellCheck={false}
-              className="mt-3 min-h-[38dvh] w-full flex-1 resize-none rounded-2xl border border-line bg-surface p-4 leading-6 placeholder:text-muted/80 focus-visible:outline-offset-0 lg:min-h-0"
+              className="mt-2 min-h-[38dvh] w-full flex-1 resize-none rounded-2xl border border-line bg-surface p-4 leading-6 placeholder:text-muted/80 focus-visible:outline-offset-0 lg:min-h-0"
             />
             <div className="mt-2 flex min-h-5 items-start justify-between gap-4 text-sm leading-5">
               <p id={errorId} role="alert" className="text-danger">
@@ -206,19 +214,14 @@ export default function App() {
                 {numberFormat.format(text.length)} из {numberFormat.format(MAX_TEXT_LENGTH)}
               </p>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-              <GlassButton size="lg" onClick={() => changeText(SAMPLE_TRANSCRIPT)} disabled={loading}>
-                Вставить пример
-              </GlassButton>
-              <div className="flex items-center gap-3">
-                {loading ? (
-                  <GlassButton size="lg" onClick={cancel}>
-                    Отменить
-                  </GlassButton>
-                ) : (
-                  <span className="hidden text-sm text-muted sm:inline">{isApple ? '⌘ Enter' : 'Ctrl + Enter'}</span>
-                )}
-                <span ref={actionRef} className="inline-flex">
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-3">
+              {!loading && <span className="mr-auto hidden text-sm text-muted sm:inline">{isApple ? '⌘ Enter' : 'Ctrl + Enter'}</span>}
+              {loading && (
+                <GlassButton size="lg" material="tinted" className={QUIET_BUTTON} onClick={cancel}>
+                  Отменить
+                </GlassButton>
+              )}
+              <span ref={actionRef} className="mr-1.5 inline-flex">
                 <GlassActionButton
                   size="lg"
                   material="tinted"
@@ -234,8 +237,7 @@ export default function App() {
                 >
                   Составить протокол
                 </GlassActionButton>
-                </span>
-              </div>
+              </span>
             </div>
             <div ref={captchaRef} className="empty:hidden mt-3" />
           </section>

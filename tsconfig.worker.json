@@ -2,9 +2,10 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
     "target": "es2023",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "module": "esnext",
-    "types": ["./worker-configuration.d.ts"],
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "verbatimModuleSyntax": true,
@@ -12,7 +13,14 @@
     "noEmit": true,
     "strict": true,
     "noUnusedLocals": true,
-    "noUnusedParameters": true
+    "noUnusedParameters": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["worker", "shared", "tests/worker"]
+  "include": [
+    "worker",
+    "shared",
+    "tests/worker",
+    "cloudflare.config.ts",
+    ".cloudflare/types"
+  ]
 }
