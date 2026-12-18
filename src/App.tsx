@@ -197,7 +197,21 @@ export default function App() {
         <section aria-label="Исходный текст" className="flex min-h-0 flex-1 flex-col">
           <header>
             <div className="flex items-center justify-between gap-4">
-              <h1 className="min-w-0 font-serif text-[clamp(1.875rem,10vw,2.5rem)] leading-none font-bold tracking-[-0.01em]">Протокол</h1>
+              <h1 className="flex min-w-0 items-center gap-3 font-serif text-[clamp(1.75rem,9vw,2.25rem)] leading-none font-bold tracking-[-0.01em]">
+                {/* Знак: буква P, собранная из реплики разговора. */}
+                <svg aria-hidden viewBox="0 0 32 32" className="size-[1.1em] shrink-0">
+                  <rect width="32" height="32" rx="8" className="fill-accent" />
+                  <path
+                    d="M11.5 25V10.5a3 3 0 0 1 3-3h5a3 3 0 0 1 3 3v4.5a3 3 0 0 1-3 3h-8"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="2.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span lang="en">protokol</span>
+              </h1>
               <ThemeSwitch />
             </div>
             <p className="mt-3 max-w-[34ch] text-[1.0625rem] leading-6 text-muted">
