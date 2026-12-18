@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { generateProtocol, ModelBadOutputError, ModelUnavailableError } from '../../worker/deepseek'
 import { fakeFetch, never } from './fake-fetch'
 
-const completion = (content: string) => Response.json({ choices: [{ message: { content } }] })
+/** Ответ DeepSeek потоком: текст сообщения режется на куски по три символа, как это делает настоящий API. */
+function completion(content: string): Response {
+  const pieces = content.match(/[\s\S]{1,3}/g) ?? []
+  const events = pieces.map((piece) => `data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n\n`)
+  return new Response(events.join('') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })
+}
 const good = '{"summary":"Итог.","tasks":[{"title":"Подготовить макет","owner":"Аня","deadline":null}]}'
 const config = (fetch: typeof globalThis.fetch) => ({ apiKey: 'test-key', model: 'deepseek-v4-pro', fetch })
 
@@ -16,6 +21,7 @@ describe('generateProtocol', () => {
     expect(calls[0].headers.authorization).toBe('Bearer test-key')
     expect(calls[0].body.model).toBe('deepseek-v4-pro')
     expect(calls[0].body.response_format).toEqual({ type: 'json_object' })
+    expect(calls[0].body.stream).toBe(true)
     expect(calls[0].body.messages[0].role).toBe('system')
     expect(calls[0].body.messages[1]).toEqual({ role: 'user', content: '<transcript>\nАня подготовит макет.\n</transcript>' })
   })
@@ -26,6 +32,21 @@ describe('generateProtocol', () => {
       summary: 'Итог.',
       tasks: [{ title: 'Подготовить макет', owner: 'Аня' }],
     })
+  })
+
+  it('hands over the summary piece by piece while the answer is still coming', async () => {
+    const { fetch } = fakeFetch(completion('{"summary":"Команда договорилась о релизе.","tasks":[]}'))
+    const pieces: string[] = []
+    await generateProtocol('текст', config(fetch), never, (delta) => pieces.push(delta))
+    expect(pieces.length).toBeGreaterThan(3)
+    expect(pieces.join('')).toBe('Команда договорилась о релизе.')
+  })
+
+  it('does not print the summary twice when it has to ask again', async () => {
+    const { fetch } = fakeFetch(completion('{"summary":"Черновик","tasks":'), completion(good))
+    const pieces: string[] = []
+    await generateProtocol('текст', config(fetch), never, (delta) => pieces.push(delta))
+    expect(pieces.join('')).toBe('Черновик')
   })
 
   it('asks once more when the first answer is blank, as the DeepSeek docs advise', async () => {

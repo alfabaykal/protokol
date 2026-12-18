@@ -8,6 +8,14 @@ export interface Task {
   owner?: string
   /** Есть только если на встрече назвали срок именно этой задачи. */
   deadline?: string
+  /** Где в тексте встречи сказано об этой задаче: позиции в отправленном тексте. Есть, только если фраза там нашлась. */
+  quote?: Span
+}
+
+/** Отрезок текста: от start включительно до end не включая, в единицах строки JavaScript. */
+export interface Span {
+  start: number
+  end: number
 }
 
 export interface Protocol {
@@ -23,7 +31,17 @@ export interface SummarizeRequest {
   skipMeetingCheck?: boolean
 }
 
-export type SummarizeResponse = { kind: 'protocol'; protocol: Protocol } | { kind: 'not_a_meeting' }
+/** Ответ без протокола приходит обычным JSON. Протокол приходит потоком событий, см. StreamEvent. */
+export type SummarizeResponse = { kind: 'not_a_meeting' }
+
+/**
+ * События потока (text/event-stream). Резюме приходит кусками по мере ответа модели,
+ * в конце одно событие с готовым протоколом или с ошибкой.
+ */
+export type StreamEvent =
+  | { type: 'summary'; delta: string }
+  | { type: 'protocol'; protocol: Protocol }
+  | { type: 'error'; code: ErrorCode }
 
 export type ErrorCode =
   | 'bad_request'

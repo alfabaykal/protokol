@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react'
-import type { Protocol } from '../../../shared/contract'
-import { afterOwner, NO_TASKS_MESSAGE, ownerMarkdown } from '@/lib/format'
+import type { Protocol, Span, Task } from '../../../shared/contract'
+import { afterOwner, NO_TASKS_MESSAGE, ownerMarkdown, taskMarkdown } from '@/lib/format'
 
 export type SheetView =
   | { kind: 'empty' }
-  | { kind: 'loading' }
-  | { kind: 'protocol'; protocol: Protocol }
+  /** summary — та часть резюме, которую модель уже написала. */
+  | { kind: 'loading'; summary: string }
+  /** source — текст, по которому составлен протокол: на него ссылаются цитаты задач. */
+  | { kind: 'protocol'; protocol: Protocol; source: string }
   | { kind: 'not_a_meeting' }
   | { kind: 'failure'; message: string }
 
@@ -14,6 +16,10 @@ interface Props {
   /** Кнопки под содержимым листа: «Скопировать», «Повторить», «Всё равно обработать». */
   actions?: ReactNode
   headingRef: Ref<HTMLHeadingElement>
+  /** Можно ли показывать цитаты: текст в поле не менялся с момента запроса. */
+  showQuotes: boolean
+  /** Пользователь смотрит на задачу (или перестал): подсветить её фразу в тексте встречи. */
+  onQuote(quote: Span | null): void
 }
 
 function Section({ title, children, titleRef }: { title: string; children: ReactNode; titleRef?: Ref<HTMLHeadingElement> }) {
@@ -37,11 +43,23 @@ function Skeleton({ widths }: { widths: string[] }) {
   )
 }
 
-/** Что случилось с последним копированием задач одного человека. */
-type OwnerCopy = { owner: string; ok: boolean } | null
+/** Что случилось с последним копированием: номер задачи, по которой нажали. */
+type Copied = { index: number; ok: boolean } | null
 
-function Tasks({ protocol }: { protocol: Protocol }) {
-  const [copied, setCopied] = useState<OwnerCopy>(null)
+interface TasksProps {
+  protocol: Protocol
+  /** Текст встречи, если цитаты можно показывать. */
+  source: string | null
+  onQuote(quote: Span | null): void
+}
+
+function Tasks({ protocol, source, onQuote }: TasksProps) {
+  const [copied, setCopied] = useState<Copied>(null)
+  /** Строка под указателем или в фокусе. */
+  const [hovered, setHovered] = useState<number | null>(null)
+  /** Строка, выбранная нажатием: на телефоне наведения нет, а фокус кнопке по касанию дают не все браузеры. */
+  const [pinned, setPinned] = useState<number | null>(null)
+  const active = hovered ?? pinned
 
   useEffect(() => {
     if (!copied) return
@@ -49,48 +67,68 @@ function Tasks({ protocol }: { protocol: Protocol }) {
     return () => clearTimeout(timer)
   }, [copied])
 
+  const quoteOf = (task: Task) => (source !== null ? task.quote : undefined)
+  const activeQuote = active === null ? undefined : protocol.tasks[active] && quoteOf(protocol.tasks[active])
+  const start = activeQuote?.start
+  const end = activeQuote?.end
+
+  useEffect(() => {
+    onQuote(start === undefined || end === undefined ? null : { start, end })
+  }, [start, end, onQuote])
+
   if (protocol.tasks.length === 0) {
     return <p className="text-muted">{NO_TASKS_MESSAGE}</p>
   }
 
-  const copyOwner = async (owner: string) => {
+  const copy = async (task: Task, index: number) => {
+    setPinned(index)
+    const markdown = task.owner ? ownerMarkdown(task.owner, protocol.tasks) : taskMarkdown(task)
     try {
-      await navigator.clipboard.writeText(ownerMarkdown(owner, protocol.tasks))
-      setCopied({ owner, ok: true })
+      await navigator.clipboard.writeText(markdown)
+      setCopied({ index, ok: true })
     } catch {
-      setCopied({ owner, ok: false })
+      setCopied({ index, ok: false })
     }
   }
 
-  const deadline = (value: string | undefined) => value && <span className="mt-0.5 block text-sm leading-5 text-muted">Срок: {value}</span>
+  const copiedTask = copied ? protocol.tasks[copied.index] : undefined
+  const anyQuote = protocol.tasks.some((task) => quoteOf(task))
 
   return (
     <>
       <ul className="divide-y divide-line">
         {protocol.tasks.map((task, index) => {
-          const owner = task.owner
-          if (!owner) {
-            return (
-              <li key={index} className="py-3 leading-6">
-                {task.title}
-                {deadline(task.deadline)}
-              </li>
-            )
-          }
-          const mine = copied?.owner === owner
+          const quote = quoteOf(task)
+          const isActive = active === index
           return (
             <li key={index}>
               <button
                 type="button"
-                onClick={() => copyOwner(owner)}
-                title={`Скопировать задачи: ${owner}`}
-                className={`-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-start justify-between gap-4 rounded-lg px-3 py-3 text-left leading-6 transition-colors hover:bg-field ${mine ? 'bg-field' : ''}`}
+                onClick={() => copy(task, index)}
+                onMouseEnter={() => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
+                onFocus={() => setHovered(index)}
+                onBlur={() => setHovered(null)}
+                title={task.owner ? `Скопировать задачи: ${task.owner}` : 'Скопировать задачу'}
+                className={`task-row -mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-start justify-between gap-4 rounded-lg px-3 py-3 text-left leading-6 ${isActive ? (quote ? 'bg-mark' : 'bg-field') : ''}`}
               >
                 <span>
-                  <span className="font-semibold">{owner}</span> — {afterOwner(task.title)}
-                  {deadline(task.deadline)}
+                  {task.owner ? (
+                    <>
+                      <span className="font-semibold">{task.owner}</span> — {afterOwner(task.title)}
+                    </>
+                  ) : (
+                    task.title
+                  )}
+                  {task.deadline && <span className="mt-0.5 block text-sm leading-5 text-muted">Срок: {task.deadline}</span>}
+                  {/* На узком экране текст встречи выше и не виден: фразу показываем прямо под задачей. */}
+                  {isActive && quote && source !== null && (
+                    <span className="mt-1.5 block font-serif text-[0.9375rem] leading-6 text-muted italic lg:hidden">
+                      «{source.slice(quote.start, quote.end)}»
+                    </span>
+                  )}
                 </span>
-                {mine && (
+                {copied?.index === index && (
                   <span aria-hidden className={`shrink-0 text-sm ${copied.ok ? 'text-accent' : 'text-danger'}`}>
                     {copied.ok ? 'Скопировано' : 'Не удалось'}
                   </span>
@@ -100,18 +138,24 @@ function Tasks({ protocol }: { protocol: Protocol }) {
           )
         })}
       </ul>
-      {protocol.tasks.some((task) => task.owner) && (
-        <p className="mt-4 text-sm leading-5 text-muted">Нажмите на задачу, чтобы скопировать все задачи этого человека.</p>
-      )}
+      <p className="mt-4 text-sm leading-5 text-muted">
+        {anyQuote && (
+          <>
+            <span className="hidden lg:inline">Наведите на задачу, чтобы увидеть её слова в тексте встречи. Нажатие копирует все задачи этого человека.</span>
+            <span className="lg:hidden">Нажмите на задачу: покажутся её слова из встречи, а задачи этого человека скопируются.</span>
+          </>
+        )}
+        {!anyQuote && 'Нажатие на задачу копирует все задачи этого человека.'}
+      </p>
       <p role="status" className="sr-only">
-        {copied && (copied.ok ? `Задачи скопированы: ${copied.owner}` : 'Не удалось скопировать задачи')}
+        {copied && (copied.ok ? `Задачи скопированы: ${copiedTask?.owner ?? copiedTask?.title ?? ''}` : 'Не удалось скопировать задачи')}
       </p>
     </>
   )
 }
 
 /** Правая панель: лист протокола во всех его состояниях. */
-export function ProtocolSheet({ view, actions, headingRef }: Props) {
+export function ProtocolSheet({ view, actions, headingRef, showQuotes, onQuote }: Props) {
   if (view.kind === 'failure' || view.kind === 'not_a_meeting') {
     const title = view.kind === 'failure' ? 'Не получилось составить протокол' : 'Это не похоже на текст встречи'
     const message =
@@ -133,11 +177,19 @@ export function ProtocolSheet({ view, actions, headingRef }: Props) {
     <div className="flex flex-col gap-10" aria-busy={view.kind === 'loading'}>
       <Section title="Резюме встречи" titleRef={headingRef}>
         {view.kind === 'protocol' && <p className="max-w-[60ch] font-serif text-[1.0625rem] leading-[1.65] sm:text-[1.1875rem]">{view.protocol.summary}</p>}
-        {view.kind === 'loading' && <Skeleton widths={['96%', '88%', '62%']} />}
+        {view.kind === 'loading' &&
+          (view.summary ? (
+            <p className="max-w-[60ch] font-serif text-[1.0625rem] leading-[1.65] sm:text-[1.1875rem]">
+              {view.summary}
+              <span aria-hidden className="caret" />
+            </p>
+          ) : (
+            <Skeleton widths={['96%', '88%', '62%']} />
+          ))}
         {view.kind === 'empty' && <p className="max-w-[52ch] leading-6 text-muted">Здесь появится короткое резюме: что обсудили и о чём договорились.</p>}
       </Section>
       <Section title="Задачи">
-        {view.kind === 'protocol' && <Tasks protocol={view.protocol} />}
+        {view.kind === 'protocol' && <Tasks protocol={view.protocol} source={showQuotes ? view.source : null} onQuote={onQuote} />}
         {view.kind === 'loading' && <Skeleton widths={['70%', '82%', '54%']} />}
         {view.kind === 'empty' && (
           <p className="max-w-[52ch] leading-6 text-muted">

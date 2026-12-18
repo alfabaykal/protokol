@@ -10,6 +10,9 @@
   --color-page: #e9ebee;
   --color-surface: #ffffff;
   --color-field: #f4f5f7;
+  --color-mark: #d5ddff;
+  --color-shadow: rgb(21 26 35 / 0.22);
+  --color-edge: rgb(21 26 35 / 0.06);
   --color-ink: #151a23;
   --color-muted: #5a6475;
   --color-line: #cfd3da;
@@ -23,6 +26,9 @@
       --color-page: #0e1014;
       --color-surface: #191c22;
       --color-field: #14171c;
+      --color-mark: #283a80;
+      --color-shadow: rgb(0 0 0 / 0.6);
+      --color-edge: rgb(255 255 255 / 0.07);
       --color-ink: #eceff5;
       --color-muted: #99a3b5;
       --color-line: #2a303c;
@@ -54,17 +60,38 @@
   background: var(--color-surface);
   border-radius: 6px;
   box-shadow:
-    0 0 0 1px rgb(21 26 35 / 0.05),
-    0 1px 2px rgb(21 26 35 / 0.06),
-    0 18px 40px -18px rgb(21 26 35 / 0.22);
+    0 0 0 1px var(--color-edge),
+    0 18px 40px -18px var(--color-shadow);
 }
 
-@media (prefers-color-scheme: dark) {
-  .sheet {
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.07),
-      0 18px 40px -18px rgb(0 0 0 / 0.6);
+/* Фраза-источник в тексте встречи. Того же цвета, что и строка задачи, на которую смотрят. */
+.quote-mark {
+  background: var(--color-mark);
+  color: transparent;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.task-row {
+  transition: background-color 120ms ease-out;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
   }
+}
+
+/* Курсор в конце резюме, пока оно печатается. */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--color-accent);
+  animation: blink 1s steps(1) infinite;
 }
 
 @keyframes spin {
@@ -77,8 +104,8 @@
 .spinner {
   width: 1rem;
   height: 1rem;
-  border: 2px solid rgb(255 255 255 / 0.35);
-  border-top-color: #fff;
+  border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -107,5 +134,13 @@
 
   .spinner {
     animation-duration: 2.4s;
+  }
+
+  .caret {
+    animation: none;
+  }
+
+  .task-row {
+    transition: none;
   }
 }

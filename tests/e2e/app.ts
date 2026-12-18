@@ -1,5 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test'
-import type { Protocol, SummarizeRequest } from '../../shared/contract'
+import type { Protocol, StreamEvent, SummarizeRequest } from '../../shared/contract'
 
 /** Подмена скрипта Turnstile: тесты не ходят в сеть. Токен выдаётся сразу, как просит страница. */
 const TURNSTILE_STUB = `
@@ -21,10 +21,20 @@ export const protocol: Protocol = {
   ],
 }
 
+/** Ответ сервера потоком событий, как в бою. */
+export const stream = (...events: StreamEvent[]) => ({
+  contentType: 'text/event-stream; charset=utf-8',
+  body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''),
+})
+
+/** Готовый протокол: резюме кусками и итоговое событие. */
+export const answer = (value: Protocol = protocol) =>
+  stream({ type: 'summary', delta: value.summary.slice(0, 10) }, { type: 'summary', delta: value.summary.slice(10) }, { type: 'protocol', protocol: value })
+
 type Handler = (route: Route, body: SummarizeRequest) => Promise<void> | void
 
 /** Открывает приложение с подменённым сервером. Возвращает список запросов, которые до него дошли. */
-export async function openApp(page: Page, handler: Handler = (route) => route.fulfill({ json: { kind: 'protocol', protocol } })) {
+export async function openApp(page: Page, handler: Handler = (route) => route.fulfill(answer())) {
   const requests: SummarizeRequest[] = []
   await page.route('**/challenges.cloudflare.com/**', (route) => route.fulfill({ contentType: 'text/javascript', body: TURNSTILE_STUB }))
   await page.route('**/api/summarize', async (route) => {
@@ -54,7 +64,7 @@ export function heldResponse() {
   const handler: Handler = async (route) => {
     arrived()
     await released
-    await route.fulfill({ json: { kind: 'protocol', protocol } }).catch(() => {})
+    await route.fulfill(answer()).catch(() => {})
   }
   return { handler, release, requestArrived }
 }

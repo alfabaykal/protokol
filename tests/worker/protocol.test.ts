@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { parseProtocol } from '../../worker/protocol'
 
+const TEXT = 'Сергей: Тексты пришлю до среды. Аня подготовит макет.'
+
 describe('parseProtocol', () => {
   it('reads a summary and tasks with owner and deadline', () => {
     const raw = JSON.stringify({
       summary: ' Договорились о релизе. ',
       tasks: [{ title: 'Прислать тексты', owner: 'Сергей', deadline: 'до среды' }],
     })
-    expect(parseProtocol(raw)).toEqual({
+    expect(parseProtocol(raw, TEXT)).toEqual({
       summary: 'Договорились о релизе.',
       tasks: [{ title: 'Прислать тексты', owner: 'Сергей', deadline: 'до среды' }],
     })
@@ -21,16 +23,27 @@ describe('parseProtocol', () => {
         { title: 'Проверить форму', owner: '  ', deadline: 42 },
       ],
     })
-    expect(parseProtocol(raw)?.tasks).toEqual([{ title: 'Подготовить макет' }, { title: 'Проверить форму' }])
+    expect(parseProtocol(raw, TEXT)?.tasks).toEqual([{ title: 'Подготовить макет' }, { title: 'Проверить форму' }])
   })
 
   it('accepts an empty task list', () => {
-    expect(parseProtocol('{"summary":"Обсудили итоги.","tasks":[]}')).toEqual({ summary: 'Обсудили итоги.', tasks: [] })
+    expect(parseProtocol('{"summary":"Обсудили итоги.","tasks":[]}', TEXT)).toEqual({ summary: 'Обсудили итоги.', tasks: [] })
   })
 
   it('drops fields the contract does not know', () => {
     const raw = JSON.stringify({ summary: 'Итог.', tasks: [{ title: 'Дело', priority: 'high' }], mood: 'ok' })
-    expect(parseProtocol(raw)).toEqual({ summary: 'Итог.', tasks: [{ title: 'Дело' }] })
+    expect(parseProtocol(raw, TEXT)).toEqual({ summary: 'Итог.', tasks: [{ title: 'Дело' }] })
+  })
+
+  it('keeps a quote as a place in the meeting text when the words are really there', () => {
+    const raw = JSON.stringify({ summary: 'Итог.', tasks: [{ title: 'Прислать тексты', quote: 'Тексты пришлю до среды' }] })
+    expect(parseProtocol(raw, TEXT)?.tasks).toEqual([{ title: 'Прислать тексты', quote: { start: 8, end: 30 } }])
+    expect(TEXT.slice(8, 30)).toBe('Тексты пришлю до среды')
+  })
+
+  it('drops a quote the model made up, and keeps the task', () => {
+    const raw = JSON.stringify({ summary: 'Итог.', tasks: [{ title: 'Прислать тексты', quote: 'Сергей обещал прислать тексты' }] })
+    expect(parseProtocol(raw, TEXT)?.tasks).toEqual([{ title: 'Прислать тексты' }])
   })
 
   it.each([
@@ -44,6 +57,6 @@ describe('parseProtocol', () => {
     ['a task without a title', '{"summary":"Итог.","tasks":[{"owner":"Аня"}]}'],
     ['a task that is not an object', '{"summary":"Итог.","tasks":["Подготовить макет"]}'],
   ])('rejects %s', (_name, raw) => {
-    expect(parseProtocol(raw)).toBeNull()
+    expect(parseProtocol(raw, TEXT)).toBeNull()
   })
 })

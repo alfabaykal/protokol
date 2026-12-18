@@ -97,6 +97,7 @@ export async function keepStatedDetails(text: string, protocol: Protocol, config
   const answers = await ask(text, questions, config, signal)
   const tasks = protocol.tasks.map((task, index): Task => {
     const checked: Task = { title: task.title }
+    if (task.quote) checked.quote = task.quote
     if (task.owner && answers[`owner_${index}`] >= EVIDENCE_THRESHOLD) checked.owner = task.owner
     if (task.deadline && answers[`deadline_${index}`] >= EVIDENCE_THRESHOLD) checked.deadline = task.deadline
     return checked

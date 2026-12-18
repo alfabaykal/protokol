@@ -1,4 +1,4 @@
-import { checkText, MAX_TEXT_LENGTH, type ErrorCode, type ErrorResponse, type Protocol, type SummarizeResponse } from '../shared/contract'
+import { checkText, MAX_TEXT_LENGTH, type ErrorCode, type ErrorResponse, type Protocol, type StreamEvent, type SummarizeResponse } from '../shared/contract'
 import { readBodyLimited } from './body'
 import { ModelBadOutputError } from './deepseek'
 
@@ -11,10 +11,13 @@ export interface Services {
   allowRequest(clientKey: string): Promise<boolean>
   verifyCaptcha(token: string, remoteIp: string | null, signal: AbortSignal): Promise<boolean>
   looksLikeMeeting(text: string, signal: AbortSignal): Promise<boolean>
-  generateProtocol(text: string, signal: AbortSignal): Promise<Protocol>
+  /** onSummary получает куски резюме по мере ответа модели. */
+  generateProtocol(text: string, signal: AbortSignal, onSummary: (delta: string) => void): Promise<Protocol>
   keepStatedDetails(text: string, protocol: Protocol, signal: AbortSignal): Promise<Protocol>
   /** Куда писать о сбоях вспомогательных сервисов, из-за которых шаг был пропущен. */
   warn(message: string, error: unknown): void
+  /** Работа, которая продолжается после того, как ответ начал уходить клиенту. */
+  background(work: Promise<unknown>): void
 }
 
 const STATUS: Record<ErrorCode, number> = {
@@ -79,19 +82,32 @@ export async function handleSummarize(request: Request, services: Services): Pro
     }
   }
 
-  let protocol: Protocol
-  try {
-    protocol = await services.generateProtocol(input.text, request.signal)
-  } catch (error) {
-    services.warn('protocol generation failed', error)
-    return fail(error instanceof ModelBadOutputError ? 'model_bad_output' : 'model_unavailable')
-  }
+  // Дальше ответ идёт потоком: резюме печатается на странице, пока модель пишет остальное.
+  const encoder = new TextEncoder()
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+  const writer = writable.getWriter()
+  // Клиент мог уйти: запись в закрытый поток не должна ронять обработку.
+  const send = (event: StreamEvent) => writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)).catch(() => {})
 
-  try {
-    protocol = await services.keepStatedDetails(input.text, protocol, request.signal)
-  } catch (error) {
-    services.warn('details check skipped', error)
+  const work = async () => {
+    let protocol: Protocol
+    try {
+      protocol = await services.generateProtocol(input.text, request.signal, (delta) => void send({ type: 'summary', delta }))
+    } catch (error) {
+      services.warn('protocol generation failed', error)
+      await send({ type: 'error', code: error instanceof ModelBadOutputError ? 'model_bad_output' : 'model_unavailable' })
+      return
+    }
+    try {
+      protocol = await services.keepStatedDetails(input.text, protocol, request.signal)
+    } catch (error) {
+      services.warn('details check skipped', error)
+    }
+    await send({ type: 'protocol', protocol })
   }
+  services.background(work().finally(() => writer.close().catch(() => {})))
 
-  return json({ kind: 'protocol', protocol })
+  return new Response(readable, {
+    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' },
+  })
 }

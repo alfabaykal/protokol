@@ -21,7 +21,7 @@ function within(ms: number, signal: AbortSignal): AbortSignal {
   return AbortSignal.any([signal, AbortSignal.timeout(ms)])
 }
 
-function createServices(env: AppEnv): Services {
+function createServices(env: AppEnv, ctx: ExecutionContext): Services {
   const jevKey = env.JEV_API_KEY
   return {
     allowRequest: async (clientKey) => (await env.RATE_LIMITER.limit({ key: clientKey })).success,
@@ -29,23 +29,25 @@ function createServices(env: AppEnv): Services {
       verifyTurnstile(token, remoteIp, { secret: env.TURNSTILE_SECRET_KEY, fetch, report: (reason) => console.warn('captcha check failed', reason) }, within(CAPTCHA_TIMEOUT_MS, signal)),
     looksLikeMeeting: async (text, signal) =>
       jevKey ? looksLikeMeeting(text, { apiKey: jevKey, fetch }, within(JEV_TIMEOUT_MS, signal)) : true,
-    generateProtocol: (text, signal) =>
+    generateProtocol: (text, signal, onSummary) =>
       generateProtocol(
         text,
         { apiKey: env.DEEPSEEK_API_KEY, model: env.DEEPSEEK_MODEL || DEFAULT_MODEL, fetch },
         within(MODEL_TIMEOUT_MS, signal),
+        onSummary,
       ),
     keepStatedDetails: async (text, protocol, signal) =>
       jevKey ? keepStatedDetails(text, protocol, { apiKey: jevKey, fetch }, within(JEV_TIMEOUT_MS, signal)) : protocol,
     // Ошибку пишем строкой: объект Error в журнале Workers теряет текст сообщения.
     warn: (message, error) => console.warn(message, error instanceof Error ? `${error.name}: ${error.message}` : String(error)),
+    background: (work) => ctx.waitUntil(work),
   }
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     if (new URL(request.url).pathname === '/api/summarize') {
-      return handleSummarize(request, createServices(env))
+      return handleSummarize(request, createServices(env, ctx))
     }
     return new Response(null, { status: 404 })
   },

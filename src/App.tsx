@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { checkText, MAX_TEXT_LENGTH } from '../shared/contract'
+import { checkText, MAX_TEXT_LENGTH, type Span } from '../shared/contract'
 import { ProtocolSheet, type SheetView } from '@/components/app/ProtocolSheet'
+import { TranscriptField } from '@/components/app/TranscriptField'
 import { GlassButton } from '@/components/liquid-glass'
 import { TURNSTILE_SITE_KEY } from '@/config'
 import { requestProtocol } from '@/lib/api'
@@ -29,6 +30,8 @@ export default function App() {
   const [inputError, setInputError] = useState<string | null>(null)
   const [view, setView] = useState<SheetView>({ kind: 'empty' })
   const [copyState, setCopyState] = useState<CopyState>('idle')
+  /** Фраза-источник задачи, на которую сейчас смотрит пользователь. */
+  const [quote, setQuote] = useState<Span | null>(null)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -81,7 +84,8 @@ export default function App() {
     controller.current = abort
     setInputError(null)
     setCopyState('idle')
-    setView({ kind: 'loading' })
+    setQuote(null)
+    setView({ kind: 'loading', summary: '' })
 
     const fail = (message: string): never => {
       setView({ kind: 'failure', message })
@@ -101,10 +105,13 @@ export default function App() {
         return fail(FAILURE_MESSAGES.captcha_unavailable)
       }
 
-      const outcome = await requestProtocol({ text, turnstileToken, skipMeetingCheck: skip }, abort.signal)
+      // Резюме печатается на листе, пока модель дописывает задачи.
+      const onSummary = (delta: string) =>
+        setView((current) => (current.kind === 'loading' ? { kind: 'loading', summary: current.summary + delta } : current))
+      const outcome = await requestProtocol({ text, turnstileToken, skipMeetingCheck: skip }, abort.signal, onSummary)
       switch (outcome.kind) {
         case 'protocol':
-          setView(outcome)
+          setView({ kind: 'protocol', protocol: outcome.protocol, source: text })
           revealSheet()
           return
         case 'not_a_meeting':
@@ -156,6 +163,8 @@ export default function App() {
 
   const loading = view.kind === 'loading'
   const overLimit = text.length > MAX_TEXT_LENGTH
+  /** Позиции цитат верны, только пока текст в поле тот же, что ушёл на сервер. */
+  const sourceIntact = view.kind === 'protocol' && view.source === text
 
   const sheetActions =
     view.kind === 'protocol' ? (
@@ -186,22 +195,21 @@ export default function App() {
             Вставить пример
           </button>
         </div>
-        <textarea
+        <TranscriptField
           id="transcript"
-          ref={textareaRef}
+          textareaRef={textareaRef}
           value={text}
-          onChange={(event) => changeText(event.target.value)}
+          onChange={changeText}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
               start()
             }
           }}
-          aria-invalid={inputError !== null}
-          aria-describedby={errorId}
+          invalid={inputError !== null}
+          describedBy={errorId}
           placeholder="Расшифровка созвона, заметки или переписка: кто что сказал и о чём договорились."
-          spellCheck={false}
-          className="mt-2 min-h-[38dvh] w-full flex-1 resize-none rounded-xl border border-line bg-field p-4 leading-6 placeholder:text-muted/80 focus-visible:border-accent focus-visible:outline-offset-0 aria-invalid:border-danger lg:min-h-0"
+          highlight={sourceIntact ? quote : null}
         />
         <div className="mt-2 flex min-h-5 items-start justify-between gap-4 text-sm leading-5">
           <p id={errorId} role="alert" className="text-danger">
@@ -238,7 +246,7 @@ export default function App() {
         aria-label="Протокол"
         className="sheet min-h-0 scroll-mt-4 overflow-y-auto px-6 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12"
       >
-        <ProtocolSheet view={view} actions={sheetActions} headingRef={headingRef} />
+        <ProtocolSheet view={view} actions={sheetActions} headingRef={headingRef} showQuotes={sourceIntact} onQuote={setQuote} />
       </section>
     </main>
   )

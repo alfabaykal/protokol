@@ -1,6 +1,6 @@
 import { test } from '@playwright/test'
 import { MAX_TEXT_LENGTH } from '../../shared/contract'
-import { expect, fillAndSubmit, heldResponse, openApp, protocol, sheet, submit, transcript } from './app'
+import { expect, fillAndSubmit, heldResponse, openApp, protocol, sheet, submit, transcript, answer, stream } from './app'
 
 test.describe('пустой ввод', () => {
   for (const [name, value] of [
@@ -78,7 +78,7 @@ test.describe('основной сценарий', () => {
 
   test('если задач не обсуждали, приложение прямо об этом говорит', async ({ page }) => {
     await openApp(page, (route) =>
-      route.fulfill({ json: { kind: 'protocol', protocol: { summary: 'Обсудили итоги квартала.', tasks: [] } } }),
+      route.fulfill(answer({ summary: 'Обсудили итоги квартала.', tasks: [] })),
     )
     await fillAndSubmit(page, 'Обсудили итоги квартала. Выручка выросла.')
 
@@ -110,14 +110,14 @@ test.describe('основной сценарий', () => {
 
 test.describe('ошибки', () => {
   for (const [name, respond, message] of [
-    ['модель недоступна', { status: 502, json: { error: { code: 'model_unavailable' } } }, 'Языковая модель сейчас не отвечает. Текст сохранён, повторите запрос.'],
+    ['модель недоступна', stream({ type: 'error', code: 'model_unavailable' }), 'Языковая модель сейчас не отвечает. Текст сохранён, повторите запрос.'],
     ['слишком много запросов', { status: 429, json: { error: { code: 'rate_limited' } } }, 'Слишком много запросов подряд. Подождите минуту и повторите.'],
     ['сервер ответил не JSON', { status: 500, body: '<html>Internal error</html>' }, 'На сервере что-то сломалось. Текст сохранён, повторите запрос.'],
   ] as const) {
     test(`${name}: понятное сообщение, текст сохранён, повтор срабатывает`, async ({ page }) => {
       let failing = true
       const { requests } = await openApp(page, (route) =>
-        failing ? route.fulfill(respond) : route.fulfill({ json: { kind: 'protocol', protocol } }),
+        failing ? route.fulfill(respond) : route.fulfill(answer()),
       )
       const text = 'Договорились выпустить первую версию в пятницу.'
       await fillAndSubmit(page, text)
@@ -160,7 +160,7 @@ test.describe('текст не похож на встречу', () => {
   test('предупреждение, а «Всё равно обработать» отправляет текст в обход проверки', async ({ page }) => {
     const { requests } = await openApp(page, (route, body) =>
       body.skipMeetingCheck
-        ? route.fulfill({ json: { kind: 'protocol', protocol } })
+        ? route.fulfill(answer())
         : route.fulfill({ json: { kind: 'not_a_meeting' } }),
     )
     await fillAndSubmit(page, 'Рецепт борща: сварить бульон, добавить свёклу.')
@@ -230,6 +230,39 @@ test.describe('удобство', () => {
 
     await expect(sheet(page).getByText('Задачи скопированы: Сергей')).toBeAttached()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('**Сергей**\n\n- Прислать тексты (срок: до среды)\n')
+  })
+
+  test.describe('откуда взята задача', () => {
+    const text = 'Договорились выпустить первую версию в пятницу. Аня подготовит макет.'
+    const start = text.indexOf('Аня подготовит макет')
+    const quoted: typeof protocol = {
+      summary: protocol.summary,
+      tasks: [{ title: 'Подготовить макет', owner: 'Аня', quote: { start, end: start + 'Аня подготовит макет'.length } }, { title: 'Обновить инструкцию' }],
+    }
+    const mark = (page: import('@playwright/test').Page) => page.locator('mark')
+
+    test('задача под указателем или в фокусе подсвечивает свои слова в тексте встречи', async ({ page }) => {
+      await openApp(page, (route) => route.fulfill(answer(quoted)))
+      await fillAndSubmit(page, text)
+      await expect(sheet(page).getByText(protocol.summary)).toBeVisible()
+      await expect(mark(page)).toHaveCount(0)
+
+      await sheet(page).getByRole('button', { name: /Аня — подготовить макет/ }).focus()
+      await expect(mark(page)).toHaveText('Аня подготовит макет')
+
+      await sheet(page).getByRole('button', { name: /Обновить инструкцию/ }).focus()
+      await expect(mark(page)).toHaveCount(0)
+    })
+
+    test('после правки текста подсветки нет: позиции цитат к нему уже не относятся', async ({ page }) => {
+      await openApp(page, (route) => route.fulfill(answer(quoted)))
+      await fillAndSubmit(page, text)
+      await expect(sheet(page).getByText(protocol.summary)).toBeVisible()
+      await transcript(page).fill('Совсем другой текст встречи.')
+
+      await sheet(page).getByRole('button', { name: /Аня — подготовить макет/ }).focus()
+      await expect(mark(page)).toHaveCount(0)
+    })
   })
 })
 

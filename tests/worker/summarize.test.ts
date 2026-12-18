@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_TEXT_LENGTH, type Protocol } from '../../shared/contract'
+import { MAX_TEXT_LENGTH, type Protocol, type StreamEvent } from '../../shared/contract'
 import { ModelBadOutputError, ModelUnavailableError } from '../../worker/deepseek'
 import { handleSummarize, type Services } from '../../worker/summarize'
 
@@ -15,6 +15,7 @@ function services(overrides: Partial<Services> = {}) {
     generateProtocol: async () => (used.push('model'), protocol),
     keepStatedDetails: async (_text, value) => (used.push('details'), value),
     warn: () => {},
+    background: () => {},
   }
   return { used, services: { ...base, ...overrides } }
 }
@@ -27,6 +28,16 @@ function post(body: unknown): Request {
   })
 }
 
+/** События потока в том порядке, в каком их получит страница. */
+async function events(response: Response): Promise<StreamEvent[]> {
+  expect(response.status).toBe(200)
+  expect(response.headers.get('content-type')).toContain('text/event-stream')
+  return (await response.text())
+    .split('\n\n')
+    .filter((block) => block.startsWith('data: '))
+    .map((block) => JSON.parse(block.slice(6)) as StreamEvent)
+}
+
 const valid = { text: 'Аня подготовит макет.', turnstileToken: 'token' }
 
 describe('handleSummarize', () => {
@@ -34,8 +45,7 @@ describe('handleSummarize', () => {
     const { services: s, used } = services()
     const response = await handleSummarize(post(valid), s)
 
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ kind: 'protocol', protocol })
+    expect(await events(response)).toEqual([{ type: 'protocol', protocol }])
     expect(used).toEqual(['limit', 'captcha', 'meeting', 'model', 'details'])
   })
 
@@ -43,8 +53,23 @@ describe('handleSummarize', () => {
     const { services: s } = services({
       keepStatedDetails: async (_text, value) => ({ ...value, tasks: [{ title: 'Подготовить макет', owner: 'Аня' }] }),
     })
-    const body = (await (await handleSummarize(post(valid), s)).json()) as { protocol: Protocol }
-    expect(body.protocol.tasks).toEqual([{ title: 'Подготовить макет', owner: 'Аня' }])
+    const checked = { ...protocol, tasks: [{ title: 'Подготовить макет', owner: 'Аня' }] }
+    expect(await events(await handleSummarize(post(valid), s))).toEqual([{ type: 'protocol', protocol: checked }])
+  })
+
+  it('sends the summary as the model writes it, then the finished protocol', async () => {
+    const { services: s } = services({
+      generateProtocol: async (_text, _signal, onSummary) => {
+        onSummary('Ит')
+        onSummary('ог.')
+        return protocol
+      },
+    })
+    expect(await events(await handleSummarize(post(valid), s))).toEqual([
+      { type: 'summary', delta: 'Ит' },
+      { type: 'summary', delta: 'ог.' },
+      { type: 'protocol', protocol },
+    ])
   })
 
   it.each([
@@ -103,32 +128,28 @@ describe('handleSummarize', () => {
   it('skips the meeting check when the user asked to process the text anyway', async () => {
     const { services: s, used } = services({ looksLikeMeeting: async () => false })
     const response = await handleSummarize(post({ ...valid, skipMeetingCheck: true }), s)
-    expect(await response.json()).toEqual({ kind: 'protocol', protocol })
+    expect(await events(response)).toEqual([{ type: 'protocol', protocol }])
     expect(used).toEqual(['limit', 'captcha', 'model', 'details'])
   })
 
   it('still answers when the meeting check is down', async () => {
     const { services: s } = services({ looksLikeMeeting: async () => Promise.reject(new Error('jev down')) })
-    expect(await (await handleSummarize(post(valid), s)).json()).toEqual({ kind: 'protocol', protocol })
+    expect(await events(await handleSummarize(post(valid), s))).toEqual([{ type: 'protocol', protocol }])
   })
 
   it('returns the model answer unchanged when the details check is down', async () => {
     const { services: s } = services({ keepStatedDetails: async () => Promise.reject(new Error('jev down')) })
-    expect(await (await handleSummarize(post(valid), s)).json()).toEqual({ kind: 'protocol', protocol })
+    expect(await events(await handleSummarize(post(valid), s))).toEqual([{ type: 'protocol', protocol }])
   })
 
-  it('answers 502 model_unavailable when the model cannot be reached', async () => {
+  it('reports model_unavailable when the model cannot be reached', async () => {
     const { services: s } = services({ generateProtocol: async () => Promise.reject(new ModelUnavailableError('down')) })
-    const response = await handleSummarize(post(valid), s)
-    expect(response.status).toBe(502)
-    expect(await response.json()).toEqual({ error: { code: 'model_unavailable' } })
+    expect(await events(await handleSummarize(post(valid), s))).toEqual([{ type: 'error', code: 'model_unavailable' }])
   })
 
-  it('answers 502 model_bad_output when the model answer cannot be used', async () => {
+  it('reports model_bad_output when the model answer cannot be used', async () => {
     const { services: s } = services({ generateProtocol: async () => Promise.reject(new ModelBadOutputError('bad')) })
-    const response = await handleSummarize(post(valid), s)
-    expect(response.status).toBe(502)
-    expect(await response.json()).toEqual({ error: { code: 'model_bad_output' } })
+    expect(await events(await handleSummarize(post(valid), s))).toEqual([{ type: 'error', code: 'model_bad_output' }])
   })
 
   it('tells caches not to store the answer', async () => {

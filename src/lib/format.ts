@@ -24,6 +24,11 @@ export function toMarkdown(protocol: Protocol): string {
   return `## Резюме встречи\n\n${protocol.summary}\n\n## Задачи\n\n${tasks}\n`
 }
 
+/** Одна задача без ответственного в Markdown. */
+export function taskMarkdown(task: Task): string {
+  return `- ${task.deadline ? `${task.title} (срок: ${task.deadline})` : task.title}\n`
+}
+
 /** Задачи одного человека в Markdown: чтобы переслать ему или забрать себе. */
 export function ownerMarkdown(owner: string, tasks: Task[]): string {
   const own = tasks.filter((task) => task.owner === owner)
