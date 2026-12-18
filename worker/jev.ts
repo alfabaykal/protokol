@@ -99,7 +99,10 @@ export async function keepStatedDetails(text: string, protocol: Protocol, config
     const checked: Task = { title: task.title }
     if (task.quote) checked.quote = task.quote
     if (task.owner && answers[`owner_${index}`] >= EVIDENCE_THRESHOLD) checked.owner = task.owner
-    if (task.deadline && answers[`deadline_${index}`] >= EVIDENCE_THRESHOLD) checked.deadline = task.deadline
+    if (task.deadline && answers[`deadline_${index}`] >= EVIDENCE_THRESHOLD) {
+      checked.deadline = task.deadline
+      if (task.due) checked.due = task.due
+    }
     return checked
   })
   return { summary: protocol.summary, tasks }

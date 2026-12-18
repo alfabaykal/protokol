@@ -1,4 +1,5 @@
 import { checkText, MAX_TEXT_LENGTH, type ErrorCode, type ErrorResponse, type Protocol, type StreamEvent, type SummarizeResponse } from '../shared/contract'
+import { isDay } from '../shared/days'
 import { readBodyLimited } from './body'
 import { ModelBadOutputError } from './deepseek'
 
@@ -12,8 +13,10 @@ export interface Services {
   verifyCaptcha(token: string, remoteIp: string | null, signal: AbortSignal): Promise<boolean>
   looksLikeMeeting(text: string, signal: AbortSignal): Promise<boolean>
   /** onSummary получает куски резюме по мере ответа модели. */
-  generateProtocol(text: string, signal: AbortSignal, onSummary: (delta: string) => void): Promise<Protocol>
+  generateProtocol(text: string, today: string, signal: AbortSignal, onSummary: (delta: string) => void): Promise<Protocol>
   keepStatedDetails(text: string, protocol: Protocol, signal: AbortSignal): Promise<Protocol>
+  /** Сегодняшний день на сервере: запасной, если страница не прислала свой. */
+  today(): string
   /** Куда писать о сбоях вспомогательных сервисов, из-за которых шаг был пропущен. */
   warn(message: string, error: unknown): void
   /** Работа, которая продолжается после того, как ответ начал уходить клиенту. */
@@ -42,6 +45,8 @@ interface ParsedRequest {
   text: string
   turnstileToken: string
   skipMeetingCheck: boolean
+  /** День пользователя, если он прислан и похож на день. */
+  today: string | null
 }
 
 function parseRequest(raw: string): ParsedRequest | null {
@@ -52,9 +57,9 @@ function parseRequest(raw: string): ParsedRequest | null {
     return null
   }
   if (typeof data !== 'object' || data === null) return null
-  const { text, turnstileToken, skipMeetingCheck } = data as Record<string, unknown>
+  const { text, turnstileToken, skipMeetingCheck, today } = data as Record<string, unknown>
   if (typeof text !== 'string' || typeof turnstileToken !== 'string') return null
-  return { text, turnstileToken, skipMeetingCheck: skipMeetingCheck === true }
+  return { text, turnstileToken, skipMeetingCheck: skipMeetingCheck === true, today: isDay(today) ? today : null }
 }
 
 export async function handleSummarize(request: Request, services: Services): Promise<Response> {
@@ -92,7 +97,7 @@ export async function handleSummarize(request: Request, services: Services): Pro
   const work = async () => {
     let protocol: Protocol
     try {
-      protocol = await services.generateProtocol(input.text, request.signal, (delta) => void send({ type: 'summary', delta }))
+      protocol = await services.generateProtocol(input.text, input.today ?? services.today(), request.signal, (delta) => void send({ type: 'summary', delta }))
     } catch (error) {
       services.warn('protocol generation failed', error)
       await send({ type: 'error', code: error instanceof ModelBadOutputError ? 'model_bad_output' : 'model_unavailable' })

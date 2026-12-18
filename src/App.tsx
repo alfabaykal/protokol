@@ -1,3 +1,4 @@
+import { localDay } from '../shared/days'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { checkText, MAX_TEXT_LENGTH, type Span } from '../shared/contract'
 import { ProtocolSheet, type SheetView } from '@/components/app/ProtocolSheet'
@@ -80,6 +81,8 @@ export default function App() {
     }
 
     const previous = view
+    // «Завтра» и «до среды» считаются от дня пользователя.
+    const today = localDay(new Date())
     const abort = new AbortController()
     controller.current = abort
     setInputError(null)
@@ -108,10 +111,10 @@ export default function App() {
       // Резюме печатается на листе, пока модель дописывает задачи.
       const onSummary = (delta: string) =>
         setView((current) => (current.kind === 'loading' ? { kind: 'loading', summary: current.summary + delta } : current))
-      const outcome = await requestProtocol({ text, turnstileToken, skipMeetingCheck: skip }, abort.signal, onSummary)
+      const outcome = await requestProtocol({ text, turnstileToken, skipMeetingCheck: skip, today }, abort.signal, onSummary)
       switch (outcome.kind) {
         case 'protocol':
-          setView({ kind: 'protocol', protocol: outcome.protocol, source: text })
+          setView({ kind: 'protocol', protocol: outcome.protocol, source: text, today })
           revealSheet()
           return
         case 'not_a_meeting':

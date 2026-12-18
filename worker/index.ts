@@ -24,14 +24,16 @@ function within(ms: number, signal: AbortSignal): AbortSignal {
 function createServices(env: AppEnv, ctx: ExecutionContext): Services {
   const jevKey = env.JEV_API_KEY
   return {
+    today: () => new Date().toISOString().slice(0, 10),
     allowRequest: async (clientKey) => (await env.RATE_LIMITER.limit({ key: clientKey })).success,
     verifyCaptcha: (token, remoteIp, signal) =>
       verifyTurnstile(token, remoteIp, { secret: env.TURNSTILE_SECRET_KEY, fetch, report: (reason) => console.warn('captcha check failed', reason) }, within(CAPTCHA_TIMEOUT_MS, signal)),
     looksLikeMeeting: async (text, signal) =>
       jevKey ? looksLikeMeeting(text, { apiKey: jevKey, fetch }, within(JEV_TIMEOUT_MS, signal)) : true,
-    generateProtocol: (text, signal, onSummary) =>
+    generateProtocol: (text, today, signal, onSummary) =>
       generateProtocol(
         text,
+        today,
         { apiKey: env.DEEPSEEK_API_KEY, model: env.DEEPSEEK_MODEL || DEFAULT_MODEL, fetch },
         within(MODEL_TIMEOUT_MS, signal),
         onSummary,

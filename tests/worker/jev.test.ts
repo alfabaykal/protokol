@@ -77,6 +77,21 @@ describe('keepStatedDetails', () => {
     })
   })
 
+  it('removes the calendar day together with a deadline the text does not confirm, and keeps it with a confirmed one', async () => {
+    const dated = {
+      summary: 'Итог.',
+      tasks: [
+        { title: 'Подготовить макет', deadline: 'пятница', due: '2026-12-25' },
+        { title: 'Прислать тексты', deadline: 'до среды', due: '2026-12-23' },
+      ],
+    }
+    const { fetch } = fakeFetch(answers({ deadline_0: 0.07, deadline_1: 0.89 }))
+    expect((await keepStatedDetails('текст', dated, config(fetch), never)).tasks).toEqual([
+      { title: 'Подготовить макет' },
+      { title: 'Прислать тексты', deadline: 'до среды', due: '2026-12-23' },
+    ])
+  })
+
   it('removes an owner the text does not confirm but keeps the task', async () => {
     const { fetch } = fakeFetch(answers({ owner_0: 0.1, deadline_0: 0.9, owner_1: 0.9, deadline_1: 0.9 }))
     const checked = await keepStatedDetails('текст', protocol, config(fetch), never)

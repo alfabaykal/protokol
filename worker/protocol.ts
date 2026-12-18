@@ -1,4 +1,5 @@
 import type { Protocol, Task } from '../shared/contract'
+import { isDay } from '../shared/days'
 import { locateQuote } from './quotes'
 
 const MAX_TASKS = 100
@@ -31,7 +32,7 @@ export function parseProtocol(raw: string, text: string): Protocol | null {
   const cleanTasks: Task[] = []
   for (const item of tasks.slice(0, MAX_TASKS)) {
     if (typeof item !== 'object' || item === null) return null
-    const { title, owner, deadline, quote } = item as Record<string, unknown>
+    const { title, owner, deadline, due, quote } = item as Record<string, unknown>
     const cleanTitle = cleanString(title, MAX_FIELD_LENGTH)
     if (!cleanTitle) return null
     const task: Task = { title: cleanTitle }
@@ -39,6 +40,8 @@ export function parseProtocol(raw: string, text: string): Protocol | null {
     const cleanDeadline = cleanString(deadline, MAX_FIELD_LENGTH)
     if (cleanOwner) task.owner = cleanOwner
     if (cleanDeadline) task.deadline = cleanDeadline
+    // День без срока в словах участников не показываем: его нечем подтвердить.
+    if (cleanDeadline && isDay(due)) task.due = due
     const span = typeof quote === 'string' ? locateQuote(text, quote) : undefined
     if (span) task.quote = span
     cleanTasks.push(task)

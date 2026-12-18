@@ -46,6 +46,24 @@ describe('parseProtocol', () => {
     expect(parseProtocol(raw, TEXT)?.tasks).toEqual([{ title: 'Прислать тексты' }])
   })
 
+  it('keeps the calendar day of a deadline', () => {
+    const raw = JSON.stringify({ summary: 'Итог.', tasks: [{ title: 'Прислать тексты', deadline: 'до среды', due: '2026-12-23' }] })
+    expect(parseProtocol(raw, TEXT)?.tasks).toEqual([{ title: 'Прислать тексты', deadline: 'до среды', due: '2026-12-23' }])
+  })
+
+  it.each([['a day that does not exist', '2026-02-30'], ['free text', 'в среду'], ['a date with time', '2026-12-23T10:00:00Z'], ['a number', 20261223]])(
+    'drops %s given as the day, and keeps the deadline as said',
+    (_name, due) => {
+      const raw = JSON.stringify({ summary: 'Итог.', tasks: [{ title: 'Прислать тексты', deadline: 'до среды', due }] })
+      expect(parseProtocol(raw, TEXT)?.tasks).toEqual([{ title: 'Прислать тексты', deadline: 'до среды' }])
+    },
+  )
+
+  it('drops a day that comes without a deadline in the words of the meeting', () => {
+    const raw = JSON.stringify({ summary: 'Итог.', tasks: [{ title: 'Прислать тексты', deadline: null, due: '2026-12-23' }] })
+    expect(parseProtocol(raw, TEXT)?.tasks).toEqual([{ title: 'Прислать тексты' }])
+  })
+
   it.each([
     ['not JSON', 'Вот ваш протокол:'],
     ['blank content', '   '],

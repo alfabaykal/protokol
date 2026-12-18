@@ -1,4 +1,5 @@
-import { test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { test, type Page } from '@playwright/test'
 import { MAX_TEXT_LENGTH } from '../../shared/contract'
 import { expect, fillAndSubmit, heldResponse, openApp, protocol, sheet, submit, transcript, answer, stream } from './app'
 
@@ -51,7 +52,7 @@ test.describe('основной сценарий', () => {
     await expect(sheet(page).getByText(protocol.summary)).toBeVisible()
     await expect(page.getByText('Читаю встречу и составляю протокол')).toBeHidden()
     await expect(page.getByRole('button', { name: 'Отменить' })).toBeHidden()
-    expect(requests).toEqual([{ text: 'Договорились выпустить первую версию в пятницу. Аня подготовит макет.', turnstileToken: 'test-token', skipMeetingCheck: false }])
+    expect(requests).toEqual([{ text: 'Договорились выпустить первую версию в пятницу. Аня подготовит макет.', turnstileToken: 'test-token', skipMeetingCheck: false, today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }])
   })
 
   test('результат показан в двух разделах: резюме встречи и задачи', async ({ page }) => {
@@ -314,5 +315,85 @@ test.describe('адаптивность', () => {
     await fillAndSubmit(page)
     await expect(sheet(page).getByRole('heading', { name: 'Резюме встречи' })).toBeInViewport()
     await expect(sheet(page).getByRole('heading', { name: 'Резюме встречи' })).toBeFocused()
+  })
+})
+
+test.describe('календарь сроков', () => {
+  // Пятница, 18 декабря 2026, полдень в Москве: и часы, и пояс заданы тестом, от машины он не зависит.
+  test.use({ timezoneId: 'Europe/Moscow' })
+
+  const dated = {
+    summary: protocol.summary,
+    tasks: [
+      { title: 'Проверить форму', owner: 'Борис', deadline: 'к понедельнику', due: '2026-12-21' },
+      { title: 'Подготовить макет', owner: 'Аня', deadline: 'до среды', due: '2026-12-23' },
+      { title: 'Выкатить стенд', owner: 'Борис', deadline: 'до среды', due: '2026-12-23' },
+      { title: 'Обновить инструкцию', deadline: 'к 29 декабря', due: '2026-12-29' },
+      { title: 'Собрать отзывы', owner: 'Аня', deadline: 'на следующей неделе' },
+      { title: 'Ответить Марине', owner: 'Борис' },
+    ],
+  }
+  const calendar = (page: Page) => sheet(page).locator('section', { has: page.getByRole('heading', { name: 'Календарь' }) })
+  const days = (page: Page) => calendar(page).locator('time')
+
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-18T09:00:00Z'))
+  })
+
+  test('сроки разложены по дням, от ближайшего; срок без определённого дня стоит отдельно', async ({ page }) => {
+    const { requests } = await openApp(page, (route) => route.fulfill(answer(dated)))
+    await fillAndSubmit(page)
+
+    await expect(days(page)).toHaveText(['Понедельник, 21 декабря', 'Среда, 23 декабря', 'Вторник, 29 декабря'])
+    await expect(calendar(page).getByRole('img')).toHaveAccessibleName('Календарь сроков с 14 декабря по 3 января')
+    await expect(calendar(page).locator('[data-day="2026-12-23"]')).toContainText('Аня')
+    await expect(calendar(page).locator('[data-day="2026-12-23"]')).toContainText('Борис')
+    await expect(calendar(page).getByText('Без точной даты')).toBeVisible()
+    await expect(calendar(page).getByText('Собрать отзывы')).toBeVisible()
+    // Задача без срока в календарь не попадает.
+    await expect(calendar(page).getByText('Ответить Марине')).toHaveCount(0)
+    // Сроки считаются от дня пользователя: страница сообщает его серверу.
+    expect(requests[0].today).toBe('2026-12-18')
+  })
+
+  test('фильтр оставляет сроки одного человека', async ({ page }) => {
+    await openApp(page, (route) => route.fulfill(answer(dated)))
+    await fillAndSubmit(page)
+    const filter = calendar(page).getByRole('group', { name: 'Чьи сроки показать' })
+
+    await filter.getByRole('button', { name: 'Борис' }).click()
+    await expect(filter.getByRole('button', { name: 'Борис' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(days(page)).toHaveText(['Понедельник, 21 декабря', 'Среда, 23 декабря'])
+    await expect(calendar(page).getByText('Подготовить макет')).toHaveCount(0)
+    await expect(calendar(page).getByText('Собрать отзывы')).toHaveCount(0)
+
+    await filter.getByRole('button', { name: 'Без ответственного' }).click()
+    await expect(days(page)).toHaveText(['Вторник, 29 декабря'])
+
+    await filter.getByRole('button', { name: 'Все' }).click()
+    await expect(days(page)).toHaveCount(3)
+  })
+
+  test('файл для календаря содержит сроки выбранного человека', async ({ page }) => {
+    await openApp(page, (route) => route.fulfill(answer(dated)))
+    await fillAndSubmit(page)
+    await calendar(page).getByRole('group', { name: 'Чьи сроки показать' }).getByRole('button', { name: 'Борис' }).click()
+
+    const [download] = await Promise.all([page.waitForEvent('download'), calendar(page).getByRole('link', { name: 'Скачать для календаря' }).click()])
+    expect(download.suggestedFilename()).toBe('protokol-sroki.ics')
+    const file = await readFile(await download.path(), 'utf8')
+
+    expect(file.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true)
+    expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(2)
+    expect(file).toContain('DTSTART;VALUE=DATE:20261221\r\nDTEND;VALUE=DATE:20261222\r\nSUMMARY:Борис: Проверить форму\r\n')
+    expect(file).toContain('DTSTART;VALUE=DATE:20261223\r\nDTEND;VALUE=DATE:20261224\r\nSUMMARY:Борис: Выкатить стенд\r\n')
+    expect(file).not.toContain('Аня')
+  })
+
+  test('календаря нет, если ни у одной задачи нет срока на определённый день', async ({ page }) => {
+    await openApp(page)
+    await fillAndSubmit(page)
+    await expect(sheet(page).getByText('Срок: до среды')).toBeVisible()
+    await expect(sheet(page).getByRole('heading', { name: 'Календарь' })).toHaveCount(0)
   })
 })

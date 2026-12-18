@@ -1,5 +1,7 @@
 import { useEffect, useId, useState, type ReactNode, type Ref } from 'react'
 import type { Protocol, Span, Task } from '../../../shared/contract'
+import { isDated } from '@/lib/calendar'
+import { DeadlineCalendar } from './DeadlineCalendar'
 import { groupMarkdown, groupTasks, NO_OWNER_TITLE, NO_TASKS_MESSAGE } from '@/lib/format'
 
 export type SheetView =
@@ -7,7 +9,8 @@ export type SheetView =
   /** summary — та часть резюме, которую модель уже написала. */
   | { kind: 'loading'; summary: string }
   /** source — текст, по которому составлен протокол: на него ссылаются цитаты задач. */
-  | { kind: 'protocol'; protocol: Protocol; source: string }
+  /** today — день, от которого считались сроки. */
+  | { kind: 'protocol'; protocol: Protocol; source: string; today: string }
   | { kind: 'not_a_meeting' }
   | { kind: 'failure'; message: string }
 
@@ -211,6 +214,11 @@ export function ProtocolSheet({ view, actions, headingRef, showQuotes, onQuote }
           </p>
         )}
       </Section>
+      {view.kind === 'protocol' && view.protocol.tasks.some(isDated) && (
+        <Section title="Календарь">
+          <DeadlineCalendar tasks={view.protocol.tasks} today={view.today} />
+        </Section>
+      )}
       {view.kind === 'loading' && (
         <p role="status" className="text-sm text-muted">
           Читаю встречу и составляю протокол…
