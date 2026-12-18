@@ -37,7 +37,8 @@ function createServices(env: AppEnv): Services {
       ),
     keepStatedDetails: async (text, protocol, signal) =>
       jevKey ? keepStatedDetails(text, protocol, { apiKey: jevKey, fetch }, within(JEV_TIMEOUT_MS, signal)) : protocol,
-    warn: (message, error) => console.warn(message, error),
+    // Ошибку пишем строкой: объект Error в журнале Workers теряет текст сообщения.
+    warn: (message, error) => console.warn(message, error instanceof Error ? `${error.name}: ${error.message}` : String(error)),
   }
 }
 
