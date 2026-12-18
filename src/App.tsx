@@ -250,10 +250,6 @@ export default function App() {
             <ProtocolSheet view={view} actions={sheetActions} headingRef={headingRef} />
           </section>
         </main>
-
-        <footer className="pt-4 text-sm text-muted">
-          Текст читает модель DeepSeek. Мы его не храним.
-        </footer>
       </div>
     </div>
   )

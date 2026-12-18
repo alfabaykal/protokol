@@ -3,6 +3,8 @@ const ENDPOINT = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 export interface TurnstileConfig {
   secret: string
   fetch: typeof fetch
+  /** Причина отказа для журнала: коды ошибок siteverify или статус ответа. */
+  report?: (reason: string) => void
 }
 
 /** Проверяет токен Turnstile на стороне Cloudflare. Любой сбой проверки считается отказом. */
@@ -17,10 +19,16 @@ export async function verifyTurnstile(token: string, remoteIp: string | null, co
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
-    if (!response.ok) return false
-    const result = (await response.json()) as { success?: unknown }
-    return result.success === true
-  } catch {
+    if (!response.ok) {
+      config.report?.(`siteverify status ${response.status}`)
+      return false
+    }
+    const result = (await response.json()) as { success?: unknown; 'error-codes'?: unknown }
+    if (result.success === true) return true
+    config.report?.(`siteverify refused: ${JSON.stringify(result['error-codes'] ?? null)}`)
+    return false
+  } catch (error) {
+    config.report?.(`siteverify unreachable: ${error instanceof Error ? error.name : 'unknown'}`)
     return false
   }
 }

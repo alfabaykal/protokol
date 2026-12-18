@@ -26,7 +26,7 @@ function createServices(env: AppEnv): Services {
   return {
     allowRequest: async (clientKey) => (await env.RATE_LIMITER.limit({ key: clientKey })).success,
     verifyCaptcha: (token, remoteIp, signal) =>
-      verifyTurnstile(token, remoteIp, { secret: env.TURNSTILE_SECRET_KEY, fetch }, within(CAPTCHA_TIMEOUT_MS, signal)),
+      verifyTurnstile(token, remoteIp, { secret: env.TURNSTILE_SECRET_KEY, fetch, report: (reason) => console.warn('captcha check failed', reason) }, within(CAPTCHA_TIMEOUT_MS, signal)),
     looksLikeMeeting: async (text, signal) =>
       jevKey ? looksLikeMeeting(text, { apiKey: jevKey, fetch }, within(JEV_TIMEOUT_MS, signal)) : true,
     generateProtocol: (text, signal) =>
