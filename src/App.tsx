@@ -1,4 +1,6 @@
-import { ThemeToggle } from '@/components/app/ThemeToggle'
+import { CalendarCard } from '@/components/app/CalendarCard'
+import { isDated } from '@/lib/calendar'
+import { ThemeSwitch } from '@/components/app/ThemeSwitch'
 import { localDay } from '../shared/days'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { checkText, MAX_TEXT_LENGTH, type Span } from '../shared/contract'
@@ -170,6 +172,8 @@ export default function App() {
   /** Позиции цитат верны, только пока текст в поле тот же, что ушёл на сервер. */
   const sourceIntact = view.kind === 'protocol' && view.source === text
 
+  const hasCalendar = view.kind === 'protocol' && view.protocol.tasks.some(isDated)
+
   const sheetActions =
     view.kind === 'protocol' ? (
       <GlassButton material="tinted" className={SHEET_BUTTON} onClick={copy}>
@@ -182,12 +186,12 @@ export default function App() {
     ) : undefined
 
   return (
-    <main className="mx-auto grid min-h-dvh max-w-[76rem] gap-x-10 gap-y-8 px-5 py-6 sm:px-8 sm:py-8 lg:h-dvh lg:max-h-[58rem] lg:min-h-0 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-10">
-      <section aria-label="Исходный текст" className="flex min-h-0 flex-col">
+    <main className="mx-auto grid min-h-dvh max-w-[76rem] gap-x-10 gap-y-8 px-5 py-6 sm:px-8 sm:py-8 lg:h-dvh lg:max-h-[58rem] lg:min-h-0 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-y-6 lg:py-10">
+      <section aria-label="Исходный текст" className={`flex min-h-0 flex-col lg:col-start-1 lg:row-start-1 ${hasCalendar ? '' : 'lg:row-span-2'}`}>
         <header>
           <div className="flex items-center justify-between gap-4">
-            <h1 className="font-serif text-[2.5rem] leading-none font-bold tracking-[-0.01em]">Протокол</h1>
-            <ThemeToggle />
+            <h1 className="min-w-0 font-serif text-[clamp(1.875rem,10vw,2.5rem)] leading-none font-bold tracking-[-0.01em]">Протокол</h1>
+            <ThemeSwitch />
           </div>
           <p className="mt-3 max-w-[34ch] text-[1.0625rem] leading-6 text-muted">
             Вставьте расшифровку встречи и получите резюме со списком задач.
@@ -251,10 +255,15 @@ export default function App() {
       <section
         ref={sheetRef}
         aria-label="Протокол"
-        className="sheet min-h-0 scroll-mt-4 overflow-y-auto px-6 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12"
+        className="sheet min-h-0 scroll-mt-4 overflow-y-auto px-6 py-8 sm:px-10 sm:py-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-14 lg:py-12"
       >
         <ProtocolSheet view={view} actions={sheetActions} headingRef={headingRef} showQuotes={sourceIntact} onQuote={setQuote} />
       </section>
+
+      {/* Сроки лежат рядом с текстом встречи: резюме, задачи и календарь видны на одном экране. */}
+      {view.kind === 'protocol' && hasCalendar && (
+        <CalendarCard tasks={view.protocol.tasks} today={view.today} className="lg:col-start-1 lg:row-start-2" />
+      )}
     </main>
   )
 }

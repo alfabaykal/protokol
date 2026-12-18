@@ -138,3 +138,51 @@
     transition: none;
   }
 }
+
+/* Смена темы: старый снимок страницы плавно сменяется новым. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* Полный календарь открывается поверх страницы и мягко выходит на место. */
+.calendar-dialog {
+  opacity: 0;
+  translate: 0 0.5rem;
+  transition:
+    opacity 180ms ease-out,
+    translate 180ms ease-out,
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+
+.calendar-dialog[open] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@starting-style {
+  .calendar-dialog[open] {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+
+.calendar-dialog::backdrop {
+  background: var(--color-shadow);
+  backdrop-filter: blur(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-dialog {
+    transition: none;
+  }
+}

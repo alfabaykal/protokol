@@ -333,16 +333,35 @@ test.describe('календарь сроков', () => {
       { title: 'Ответить Марине', owner: 'Борис' },
     ],
   }
-  const calendar = (page: Page) => sheet(page).locator('section', { has: page.getByRole('heading', { name: 'Календарь' }) })
+  const card = (page: Page) => page.getByRole('region', { name: 'Сроки' })
+  const calendar = (page: Page) => page.getByRole('dialog', { name: 'Календарь сроков' })
   const days = (page: Page) => calendar(page).locator('time')
+  const open = async (page: Page) => {
+    await openApp(page, (route) => route.fulfill(answer(dated)))
+    await fillAndSubmit(page)
+    await card(page).getByRole('button', { name: 'Открыть календарь' }).click()
+    await expect(calendar(page)).toBeVisible()
+  }
 
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-12-18T09:00:00Z'))
   })
 
-  test('сроки разложены по дням, от ближайшего; срок без определённого дня стоит отдельно', async ({ page }) => {
+  test('рядом с текстом встречи лежит карточка с ближайшими сроками', async ({ page }) => {
     const { requests } = await openApp(page, (route) => route.fulfill(answer(dated)))
     await fillAndSubmit(page)
+
+    await expect(card(page).getByRole('img')).toHaveAccessibleName('Сроки с 14 декабря по 3 января')
+    await expect(card(page).getByRole('listitem')).toHaveText(['пн, 21 декБорис: Проверить форму', 'ср, 23 декАня: Подготовить макет', 'ср, 23 декБорис: Выкатить стенд'])
+    await expect(card(page).getByText('И ещё 1 в календаре')).toBeVisible()
+    // Полный календарь закрыт, пока его не открыли.
+    await expect(calendar(page)).toBeHidden()
+    // Сроки считаются от дня пользователя: страница сообщает его серверу.
+    expect(requests[0].today).toBe('2026-12-18')
+  })
+
+  test('полный календарь: сроки по дням от ближайшего, срок без определённого дня стоит отдельно', async ({ page }) => {
+    await open(page)
 
     await expect(days(page)).toHaveText(['Понедельник, 21 декабря', 'Среда, 23 декабря', 'Вторник, 29 декабря'])
     await expect(calendar(page).getByRole('img')).toHaveAccessibleName('Календарь сроков с 14 декабря по 3 января')
@@ -352,13 +371,21 @@ test.describe('календарь сроков', () => {
     await expect(calendar(page).getByText('Собрать отзывы')).toBeVisible()
     // Задача без срока в календарь не попадает.
     await expect(calendar(page).getByText('Ответить Марине')).toHaveCount(0)
-    // Сроки считаются от дня пользователя: страница сообщает его серверу.
-    expect(requests[0].today).toBe('2026-12-18')
+  })
+
+  test('календарь закрывается кнопкой и клавишей Escape', async ({ page }) => {
+    await open(page)
+    await calendar(page).getByRole('button', { name: 'Закрыть' }).click()
+    await expect(calendar(page)).toBeHidden()
+
+    await card(page).getByRole('button', { name: 'Открыть календарь' }).click()
+    await expect(calendar(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(calendar(page)).toBeHidden()
   })
 
   test('фильтр оставляет сроки одного человека', async ({ page }) => {
-    await openApp(page, (route) => route.fulfill(answer(dated)))
-    await fillAndSubmit(page)
+    await open(page)
     const filter = calendar(page).getByRole('group', { name: 'Чьи сроки показать' })
 
     await filter.getByRole('button', { name: 'Борис' }).click()
@@ -375,8 +402,7 @@ test.describe('календарь сроков', () => {
   })
 
   test('файл для календаря содержит сроки выбранного человека', async ({ page }) => {
-    await openApp(page, (route) => route.fulfill(answer(dated)))
-    await fillAndSubmit(page)
+    await open(page)
     await calendar(page).getByRole('group', { name: 'Чьи сроки показать' }).getByRole('button', { name: 'Борис' }).click()
 
     const [download] = await Promise.all([page.waitForEvent('download'), calendar(page).getByRole('link', { name: 'Скачать для календаря' }).click()])
@@ -390,53 +416,68 @@ test.describe('календарь сроков', () => {
     expect(file).not.toContain('Аня')
   })
 
-  test('календаря нет, если ни у одной задачи нет срока на определённый день', async ({ page }) => {
+  test('карточки сроков нет, если ни у одной задачи нет срока на определённый день', async ({ page }) => {
     await openApp(page)
     await fillAndSubmit(page)
     await expect(sheet(page).getByText('Срок: до среды')).toBeVisible()
-    await expect(sheet(page).getByRole('heading', { name: 'Календарь' })).toHaveCount(0)
+    await expect(card(page)).toHaveCount(0)
   })
 })
 
 test.describe('тема', () => {
   const scheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
   const pageColor = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  const mode = (page: Page, name: string) => page.getByRole('group', { name: 'Тема' }).getByRole('radio', { name })
 
-  test('без выбора страница следует за системой', async ({ page }) => {
+  test('по умолчанию выбрано «как на устройстве», и страница следует за ним', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await openApp(page)
+    await expect(mode(page, 'Как на устройстве')).toBeChecked()
     const dark = await pageColor(page)
-    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
 
     await page.emulateMedia({ colorScheme: 'light' })
-    await expect(page.getByRole('button', { name: 'Включить тёмную тему' })).toBeVisible()
-    expect(await pageColor(page)).not.toBe(dark)
+    await expect.poll(() => pageColor(page)).not.toBe(dark)
+    expect(await scheme(page)).toBe('light dark')
   })
 
-  test('переключатель включает тёмную тему, и выбор переживает перезагрузку', async ({ page }) => {
+  test('выбранная тема включается и переживает перезагрузку', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await openApp(page)
     const light = await pageColor(page)
 
-    await page.getByRole('button', { name: 'Включить тёмную тему' }).click()
-    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
-    expect(await scheme(page)).toBe('dark')
-    expect(await pageColor(page)).not.toBe(light)
+    await mode(page, 'Тёмная').check()
+    await expect(mode(page, 'Тёмная')).toBeChecked()
+    await expect.poll(() => scheme(page)).toBe('dark')
+    await expect.poll(() => pageColor(page)).not.toBe(light)
 
     await page.reload()
-    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
+    await expect(mode(page, 'Тёмная')).toBeChecked()
     expect(await scheme(page)).toBe('dark')
   })
 
-  test('возврат к теме системы снова оставляет выбор за системой', async ({ page }) => {
+  test('светлая тема держится и на тёмном устройстве; «как на устройстве» возвращает выбор системе', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await openApp(page)
+    const dark = await pageColor(page)
+
+    await mode(page, 'Светлая').check()
+    await expect.poll(() => scheme(page)).toBe('light')
+    await expect.poll(() => pageColor(page)).not.toBe(dark)
+
+    await mode(page, 'Как на устройстве').check()
+    await expect.poll(() => scheme(page)).toBe('light dark')
+    await expect.poll(() => pageColor(page)).toBe(dark)
+    await page.reload()
+    await expect(mode(page, 'Как на устройстве')).toBeChecked()
+  })
+
+  test('тема переключается с клавиатуры', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await openApp(page)
-    await page.getByRole('button', { name: 'Включить тёмную тему' }).click()
-    await page.getByRole('button', { name: 'Включить светлую тему' }).click()
-    await expect(page.getByRole('button', { name: 'Включить тёмную тему' })).toBeVisible()
-
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
-    expect(await scheme(page)).toBe('light dark')
+    await mode(page, 'Как на устройстве').focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(mode(page, 'Тёмная')).toBeChecked()
+    await expect.poll(() => scheme(page)).toBe('dark')
   })
 })

@@ -105,7 +105,7 @@ export function DeadlineCalendar({ tasks, today }: Props) {
                     data-day={day}
                     onMouseEnter={() => own.length > 0 && setActiveDay(day)}
                     onMouseLeave={() => setActiveDay(null)}
-                    className={`min-h-12 min-w-0 py-1.5 pr-1.5 sm:min-h-[4.5rem] ${activeDay === day ? 'bg-field' : ''}`}
+                    className={`min-h-12 min-w-0 py-1.5 pr-1.5 sm:min-h-[5.5rem] ${activeDay === day ? 'bg-field' : ''}`}
                   >
                     <span
                       className={`inline-flex h-5 items-center rounded-full text-xs leading-none tabular-nums ${
@@ -124,8 +124,9 @@ export function DeadlineCalendar({ tasks, today }: Props) {
                         </span>
                         <span className="mt-1 hidden flex-col gap-0.5 sm:flex">
                           {own.slice(0, NAMES_IN_CELL).map((task, index) => (
-                            <span key={index} className="truncate rounded-[3px] bg-mark px-1.5 text-[0.6875rem] leading-[1.125rem] font-medium">
-                              {task.owner ?? 'Задача'}
+                            <span key={index} className="truncate rounded-[3px] bg-mark px-1.5 text-[0.6875rem] leading-[1.125rem]">
+                              {task.owner && <b className="font-semibold">{task.owner} </b>}
+                              <span className={task.owner ? 'max-md:hidden' : ''}>{task.title}</span>
                             </span>
                           ))}
                           {own.length > NAMES_IN_CELL && <span className="text-[0.6875rem] leading-4 text-muted">ещё {own.length - NAMES_IN_CELL}</span>}
