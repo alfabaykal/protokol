@@ -7,11 +7,12 @@
   --font-sans: 'Golos Text Variable', system-ui, sans-serif;
   --font-serif: 'PT Serif', Georgia, serif;
 
-  --color-page: #edf0f6;
+  --color-page: #e9ebee;
   --color-surface: #ffffff;
+  --color-field: #f4f5f7;
   --color-ink: #151a23;
   --color-muted: #5a6475;
-  --color-line: #d9dee8;
+  --color-line: #cfd3da;
   --color-accent: #2447d6;
   --color-danger: #b3261e;
 }
@@ -19,8 +20,9 @@
 @layer base {
   @media (prefers-color-scheme: dark) {
     :root {
-      --color-page: #0d1016;
-      --color-surface: #161a22;
+      --color-page: #0e1014;
+      --color-surface: #191c22;
+      --color-field: #14171c;
       --color-ink: #eceff5;
       --color-muted: #99a3b5;
       --color-line: #2a303c;
@@ -47,21 +49,38 @@
   }
 }
 
-/* Мягкие цветные пятна под интерфейсом: прозрачному стеклу кнопок нужно что преломлять. */
-.backdrop {
-  background:
-    radial-gradient(60rem 36rem at 12% -8%, #c3d4ff 0%, transparent 60%),
-    radial-gradient(44rem 30rem at 92% 4%, #ffdccb 0%, transparent 62%),
-    radial-gradient(50rem 34rem at 70% 108%, #cdeee3 0%, transparent 60%), var(--color-page);
+/* Лист протокола: единственный предмет на странице, бумага на столе. */
+.sheet {
+  background: var(--color-surface);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px rgb(21 26 35 / 0.05),
+    0 1px 2px rgb(21 26 35 / 0.06),
+    0 18px 40px -18px rgb(21 26 35 / 0.22);
 }
 
 @media (prefers-color-scheme: dark) {
-  .backdrop {
-    background:
-      radial-gradient(60rem 36rem at 12% -8%, #1d2c5e 0%, transparent 60%),
-      radial-gradient(44rem 30rem at 92% 4%, #4a2a26 0%, transparent 62%),
-      radial-gradient(50rem 34rem at 70% 108%, #173a36 0%, transparent 60%), var(--color-page);
+  .sheet {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.07),
+      0 18px 40px -18px rgb(0 0 0 / 0.6);
   }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Кружок ожидания внутри главной кнопки. */
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes pulse-line {
@@ -84,5 +103,9 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton-line {
     animation: none;
+  }
+
+  .spinner {
+    animation-duration: 2.4s;
   }
 }

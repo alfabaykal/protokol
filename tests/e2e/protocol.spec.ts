@@ -221,6 +221,16 @@ test.describe('удобство', () => {
       '## Резюме встречи\n\nКоманда договорилась выпустить первую версию в пятницу.\n\n## Задачи\n\n- Аня — подготовить макет\n- Борис — проверить форму\n- Сергей — прислать тексты (срок: до среды)\n- Обновить инструкцию\n',
     )
   })
+
+  test('нажатие на задачу копирует все задачи этого человека', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await openApp(page)
+    await fillAndSubmit(page)
+    await sheet(page).getByRole('button', { name: /Сергей — прислать тексты/ }).click()
+
+    await expect(sheet(page).getByText('Задачи скопированы: Сергей')).toBeAttached()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('**Сергей**\n\n- Прислать тексты (срок: до среды)\n')
+  })
 })
 
 test.describe('адаптивность', () => {

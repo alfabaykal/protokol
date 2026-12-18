@@ -23,3 +23,10 @@ export function toMarkdown(protocol: Protocol): string {
   const tasks = protocol.tasks.length > 0 ? protocol.tasks.map((task) => `- ${taskLine(task)}`).join('\n') : NO_TASKS_MESSAGE
   return `## Резюме встречи\n\n${protocol.summary}\n\n## Задачи\n\n${tasks}\n`
 }
+
+/** Задачи одного человека в Markdown: чтобы переслать ему или забрать себе. */
+export function ownerMarkdown(owner: string, tasks: Task[]): string {
+  const own = tasks.filter((task) => task.owner === owner)
+  const lines = own.map((task) => `- ${task.deadline ? `${task.title} (срок: ${task.deadline})` : task.title}`)
+  return `**${owner}**\n\n${lines.join('\n')}\n`
+}

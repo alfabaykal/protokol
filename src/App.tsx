@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { checkText, MAX_TEXT_LENGTH } from '../shared/contract'
 import { ProtocolSheet, type SheetView } from '@/components/app/ProtocolSheet'
-import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { TURNSTILE_SITE_KEY } from '@/config'
 import { requestProtocol } from '@/lib/api'
 import { loadDraft, saveDraft } from '@/lib/draft'
@@ -13,11 +13,14 @@ import { createCaptcha } from '@/lib/turnstile'
 const numberFormat = new Intl.NumberFormat('ru-RU')
 const isApple = /Mac|iPhone|iPad/.test(navigator.platform)
 
-/** Действие не дошло до результата: кнопка возвращается в исходное состояние. */
+/** Действие не дошло до результата: обычный исход, не ошибка программы. */
 class NotCompleted extends Error {}
 
-/** Вторичные кнопки лежат на ровной панели, поэтому стекло тонированное, а не прозрачное. */
-const QUIET_BUTTON = 'bg-[#e6eaf4] text-ink dark:bg-[#252c39]'
+/** Кнопки на листе: тёмное стекло, чтобы не спорить с синей главной кнопкой. */
+const SHEET_BUTTON = 'bg-ink text-page'
+/** Мелкие действия рядом с полем: текстом, без стекла. */
+const TEXT_BUTTON =
+  'cursor-pointer rounded-md px-1 py-1 text-[0.9375rem] font-medium text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline'
 
 type CopyState = 'idle' | 'copied' | 'failed'
 
@@ -26,11 +29,8 @@ export default function App() {
   const [inputError, setInputError] = useState<string | null>(null)
   const [view, setView] = useState<SheetView>({ kind: 'empty' })
   const [copyState, setCopyState] = useState<CopyState>('idle')
-  const [buttonReset, setButtonReset] = useState(0)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  /** Обёртка главной кнопки: сам компонент ссылку на кнопку наружу не отдаёт. */
-  const actionRef = useRef<HTMLSpanElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const sheetRef = useRef<HTMLElement>(null)
   const captchaRef = useRef<HTMLDivElement>(null)
@@ -127,16 +127,16 @@ export default function App() {
     }
   }
 
-  /** Все запуски идут через главную кнопку, чтобы её состояние всегда совпадало с тем, что происходит. */
+  /** Единственная точка запуска: кнопка, сочетание клавиш, «Повторить» и «Всё равно обработать». */
   const start = (options: { skipMeetingCheck?: boolean } = {}) => {
+    if (controller.current) return
     skipMeetingCheck.current = options.skipMeetingCheck === true
-    actionRef.current?.querySelector('button')?.click()
+    run().catch((error: unknown) => {
+      if (!(error instanceof NotCompleted)) console.error(error)
+    })
   }
 
-  const cancel = () => {
-    controller.current?.abort()
-    setButtonReset((value) => value + 1)
-  }
+  const cancel = () => controller.current?.abort()
 
   const copy = async () => {
     if (view.kind !== 'protocol') return
@@ -159,98 +159,87 @@ export default function App() {
 
   const sheetActions =
     view.kind === 'protocol' ? (
-      <GlassButton material="tinted" className={QUIET_BUTTON} onClick={copy}>
+      <GlassButton material="tinted" className={SHEET_BUTTON} onClick={copy}>
         {copyState === 'copied' ? 'Скопировано' : copyState === 'failed' ? 'Не удалось скопировать' : 'Скопировать в Markdown'}
       </GlassButton>
     ) : view.kind === 'failure' ? (
-      <GlassButton material="tinted" className={QUIET_BUTTON} onClick={() => start()}>Повторить</GlassButton>
+      <GlassButton material="tinted" className={SHEET_BUTTON} onClick={() => start()}>Повторить</GlassButton>
     ) : view.kind === 'not_a_meeting' ? (
-      <GlassButton material="tinted" className={QUIET_BUTTON} onClick={() => start({ skipMeetingCheck: true })}>Всё равно обработать</GlassButton>
+      <GlassButton material="tinted" className={SHEET_BUTTON} onClick={() => start({ skipMeetingCheck: true })}>Всё равно обработать</GlassButton>
     ) : undefined
 
   return (
-    <div className="backdrop min-h-dvh">
-      <div className="mx-auto flex min-h-dvh max-w-[76rem] flex-col px-4 pb-6 sm:px-6 lg:h-dvh lg:max-h-[60rem] lg:min-h-0 lg:px-8">
-        <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-5 lg:py-7">
-          <h1 className="font-serif text-[1.75rem] leading-8 font-bold">Протокол</h1>
-          <p className="text-muted">Вставьте расшифровку встречи и получите резюме со списком задач.</p>
+    <main className="mx-auto grid min-h-dvh max-w-[76rem] gap-x-10 gap-y-8 px-5 py-6 sm:px-8 sm:py-8 lg:h-dvh lg:max-h-[58rem] lg:min-h-0 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-10">
+      <section aria-label="Исходный текст" className="flex min-h-0 flex-col">
+        <header>
+          <h1 className="font-serif text-[2.5rem] leading-none font-bold tracking-[-0.01em]">Протокол</h1>
+          <p className="mt-3 max-w-[34ch] text-[1.0625rem] leading-6 text-muted">
+            Вставьте расшифровку встречи и получите резюме со списком задач.
+          </p>
         </header>
 
-        <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2 lg:gap-6">
-          <section
-            aria-label="Исходный текст"
-            className="flex min-h-0 flex-col rounded-3xl border border-line bg-surface/80 p-4 sm:p-5"
-          >
-            <div className="flex min-h-10 items-center justify-between gap-3">
-              <label htmlFor="transcript" className="font-semibold">
-                Текст встречи
-              </label>
-              <GlassButton material="tinted" className={QUIET_BUTTON} onClick={() => changeText(SAMPLE_TRANSCRIPT)} disabled={loading}>
-                Вставить пример
-              </GlassButton>
-            </div>
-            <textarea
-              id="transcript"
-              ref={textareaRef}
-              value={text}
-              onChange={(event) => changeText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault()
-                  start()
-                }
-              }}
-              aria-invalid={inputError !== null}
-              aria-describedby={errorId}
-              placeholder="Расшифровка созвона, заметки или переписка: кто что сказал и о чём договорились."
-              spellCheck={false}
-              className="mt-2 min-h-[38dvh] w-full flex-1 resize-none rounded-2xl border border-line bg-surface p-4 leading-6 placeholder:text-muted/80 focus-visible:outline-offset-0 lg:min-h-0"
-            />
-            <div className="mt-2 flex min-h-5 items-start justify-between gap-4 text-sm leading-5">
-              <p id={errorId} role="alert" className="text-danger">
-                {inputError}
-              </p>
-              <p className={`shrink-0 tabular-nums ${overLimit ? 'font-semibold text-danger' : 'text-muted'}`}>
-                {numberFormat.format(text.length)} из {numberFormat.format(MAX_TEXT_LENGTH)}
-              </p>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-3">
-              {!loading && <span className="mr-auto hidden text-sm text-muted sm:inline">{isApple ? '⌘ Enter' : 'Ctrl + Enter'}</span>}
-              {loading && (
-                <GlassButton size="lg" material="tinted" className={QUIET_BUTTON} onClick={cancel}>
-                  Отменить
-                </GlassButton>
-              )}
-              <span ref={actionRef} className="mr-1.5 inline-flex">
-                <GlassActionButton
-                  size="lg"
-                  material="tinted"
-                  className="bg-accent text-white"
-                  onAction={run}
-                  onActionError={(error) => {
-                    if (!(error instanceof NotCompleted)) console.error(error)
-                  }}
-                  pendingLabel="Составляю"
-                  successLabel="Готово"
-                  resetAfter={1600}
-                  resetKey={buttonReset}
-                >
-                  Составить протокол
-                </GlassActionButton>
-              </span>
-            </div>
-            <div ref={captchaRef} className="empty:hidden mt-3" />
-          </section>
+        <div className="mt-7 flex items-baseline justify-between gap-3">
+          <label htmlFor="transcript" className="font-semibold">
+            Текст встречи
+          </label>
+          <button type="button" className={TEXT_BUTTON} onClick={() => changeText(SAMPLE_TRANSCRIPT)} disabled={loading}>
+            Вставить пример
+          </button>
+        </div>
+        <textarea
+          id="transcript"
+          ref={textareaRef}
+          value={text}
+          onChange={(event) => changeText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              start()
+            }
+          }}
+          aria-invalid={inputError !== null}
+          aria-describedby={errorId}
+          placeholder="Расшифровка созвона, заметки или переписка: кто что сказал и о чём договорились."
+          spellCheck={false}
+          className="mt-2 min-h-[38dvh] w-full flex-1 resize-none rounded-xl border border-line bg-field p-4 leading-6 placeholder:text-muted/80 focus-visible:border-accent focus-visible:outline-offset-0 aria-invalid:border-danger lg:min-h-0"
+        />
+        <div className="mt-2 flex min-h-5 items-start justify-between gap-4 text-sm leading-5">
+          <p id={errorId} role="alert" className="text-danger">
+            {inputError}
+          </p>
+          <p className={`shrink-0 tabular-nums ${overLimit ? 'font-semibold text-danger' : 'text-muted'}`}>
+            {numberFormat.format(text.length)} из {numberFormat.format(MAX_TEXT_LENGTH)}
+          </p>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <GlassButton size="lg" material="tinted" className="bg-accent text-white" onClick={() => start()} aria-busy={loading}>
+            {loading ? (
+              <>
+                Составляю
+                <span aria-hidden className="spinner" />
+              </>
+            ) : (
+              'Составить протокол'
+            )}
+          </GlassButton>
+          {loading ? (
+            <button type="button" className={TEXT_BUTTON} onClick={cancel}>
+              Отменить
+            </button>
+          ) : (
+            <span className="hidden text-sm text-muted sm:inline">{isApple ? '⌘ Enter' : 'Ctrl + Enter'}</span>
+          )}
+        </div>
+        <div ref={captchaRef} className="empty:hidden mt-4" />
+      </section>
 
-          <section
-            ref={sheetRef}
-            aria-label="Протокол"
-            className="min-h-0 scroll-mt-4 overflow-y-auto rounded-3xl border border-line bg-surface p-6 sm:p-8 lg:p-10"
-          >
-            <ProtocolSheet view={view} actions={sheetActions} headingRef={headingRef} />
-          </section>
-        </main>
-      </div>
-    </div>
+      <section
+        ref={sheetRef}
+        aria-label="Протокол"
+        className="sheet min-h-0 scroll-mt-4 overflow-y-auto px-6 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12"
+      >
+        <ProtocolSheet view={view} actions={sheetActions} headingRef={headingRef} />
+      </section>
+    </main>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterOwner, taskLine, toMarkdown } from '../../src/lib/format'
+import { afterOwner, ownerMarkdown, taskLine, toMarkdown } from '../../src/lib/format'
 
 describe('afterOwner', () => {
   it('lowers the first letter of the action', () => {
@@ -46,5 +46,22 @@ describe('toMarkdown', () => {
     expect(toMarkdown({ summary: 'Обсудили итоги квартала.', tasks: [] })).toBe(
       '## Резюме встречи\n\nОбсудили итоги квартала.\n\n## Задачи\n\nЗадачи на встрече не обсуждали.\n',
     )
+  })
+})
+
+describe('ownerMarkdown', () => {
+  const tasks = [
+    { title: 'Подготовить макет', owner: 'Аня', deadline: 'до среды' },
+    { title: 'Проверить форму', owner: 'Борис' },
+    { title: 'Обновить инструкцию' },
+    { title: 'Показать макет команде', owner: 'Аня' },
+  ]
+
+  it('collects every task of one person, in the order of the meeting', () => {
+    expect(ownerMarkdown('Аня', tasks)).toBe('**Аня**\n\n- Подготовить макет (срок: до среды)\n- Показать макет команде\n')
+  })
+
+  it('leaves other people and unassigned tasks out', () => {
+    expect(ownerMarkdown('Борис', tasks)).toBe('**Борис**\n\n- Проверить форму\n')
   })
 })
