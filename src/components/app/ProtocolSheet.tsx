@@ -92,7 +92,7 @@ export function ProtocolSheet({ view, actions, headingRef }: Props) {
         {view.kind === 'loading' && <Skeleton widths={['70%', '82%', '54%']} />}
         {view.kind === 'empty' && (
           <p className="max-w-[52ch] leading-6 text-muted">
-            А здесь — список задач. Ответственный и срок указаны только там, где их назвали на встрече.
+            А здесь будет список задач. Ответственный и срок указаны только там, где их назвали на встрече.
           </p>
         )}
       </Section>
